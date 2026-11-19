@@ -1,0 +1,953 @@
+importScripts('sync_engine.js', 'lyrics_search.js', 'translation_service.js');
+
+const LRCLIB_BASE = 'https://lrclib.net/api';
+const LIRIQO_BASE = 'https://api.liriqo-alfarrizi.my.id/v1';
+const CLIENT_HEADER = 'SoundLyrics/2.1.0 (https://github.com/soundlyrics)';
+const CACHE_LIMIT = 150;
+
+const lyricsCache = new Map();
+const lrclibQueryCache = new Map();
+const liriqoQueryCache = new Map();
+const liriqoInflight = new Map();
+const waveformCache = new Map();
+const scTrackCache = new Map();
+let cachedScClientId = null;
+let cachedScClientIdAt = 0;
+let liriqoCooldownUntil = 0;
+let offscreenCreatePromise = null;
+
+function setBoundedCache(map, key, value, limit = CACHE_LIMIT) {
+  if (map.has(key)) map.delete(key);
+  else if (map.size >= limit) {
+    const oldest = map.keys().next().value;
+    map.delete(oldest);
+  }
+  map.set(key, value);
+}
+
+async function lrclibFetch(path) {
+  const res = await fetch(`${LRCLIB_BASE}${path}`, {
+    headers: {
+      'Lrclib-Client': CLIENT_HEADER,
+      'Accept': 'application/json'
+    }
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`LRCLIB HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+async function cachedLrclibSearch(query) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const key = q.toLowerCase();
+  if (lrclibQueryCache.has(key)) {
+    return lrclibQueryCache.get(key);
+  }
+  const params = new URLSearchParams({ q });
+  const list = await lrclibFetch(`/search?${params.toString()}`);
+  const arr = Array.isArray(list) ? list : [];
+  setBoundedCache(lrclibQueryCache, key, arr, 200);
+  return arr;
+}
+
+async function tryGetExact(artist, track, duration) {
+  if (!track) return null;
+  const params = new URLSearchParams();
+  if (artist) params.set('artist_name', artist);
+  params.set('track_name', track);
+  if (duration && duration > 0) {
+    params.set('duration', String(Math.round(duration)));
+  }
+  const data = await lrclibFetch(`/get?${params.toString()}`);
+  if (data && (data.syncedLyrics || data.plainLyrics || data.instrumental)) {
+    return data;
+  }
+  return null;
+}
+
+async function resolveScPublisherHint({ trackUrl, artist, title, duration }) {
+  if (!trackUrl) return '';
+  try {
+    const sound = await resolveCurrentSoundCloudTrack({ trackUrl, artist, title, duration });
+    return sound?.publisher_metadata?.artist || '';
+  } catch {
+    return '';
+  }
+}
+
+async function executeMultiStageSearch({ artist, title, duration, trackUrl, publisherArtist = '', collectAllForAlternatives = false }) {
+  const pubHint = publisherArtist || (await resolveScPublisherHint({ trackUrl, artist, title, duration }));
+  const meta = self.SoundLyricsSearch.parseTrackMetadata(artist, title, pubHint);
+  const queryPlan = self.SoundLyricsSearch.generateSearchQueries(meta);
+
+  const rawPool = [];
+  let ranked = [];
+  let identity = { verified: false, reason: 'no-results' };
+
+  for (let i = 0; i < queryPlan.length; i++) {
+    const step = queryPlan[i];
+    const batch = await cachedLrclibSearch(step.query);
+    if (batch.length > 0) {
+      rawPool.push(...batch);
+      ranked = self.SoundLyricsSearch.rankCandidates(rawPool, meta, duration, self.SoundLyricsSyncEngine);
+
+      if (ranked.length > 0) {
+        identity = self.SoundLyricsSearch.verifyStrictTrackIdentity({
+          record: ranked[0].record,
+          meta,
+          rankedList: ranked,
+          scTrack: { duration },
+          allCandidates: rawPool,
+          syncEngine: self.SoundLyricsSyncEngine
+        });
+      }
+    }
+
+    if (!collectAllForAlternatives && i === 0 && identity.verified) {
+      break;
+    }
+    if (collectAllForAlternatives && ranked.length >= 4 && i >= 2) {
+      break;
+    }
+  }
+
+  if (ranked.length === 0 && !meta.isSpeedModified && meta.mainTitle) {
+    const exact = await tryGetExact(meta.primaryArtist, meta.mainTitle, duration);
+    if (exact) {
+      rawPool.push(exact);
+      ranked = self.SoundLyricsSearch.rankCandidates(rawPool, meta, duration, self.SoundLyricsSyncEngine);
+      if (ranked.length > 0) {
+        identity = self.SoundLyricsSearch.verifyStrictTrackIdentity({
+          record: ranked[0].record,
+          meta,
+          rankedList: ranked,
+          scTrack: { duration },
+          allCandidates: rawPool,
+          syncEngine: self.SoundLyricsSyncEngine
+        });
+      }
+    }
+  }
+
+  return {
+    meta,
+    pubHint,
+    rawPool: self.SoundLyricsSearch.deduplicateCandidates(rawPool),
+    ranked,
+    identity
+  };
+}
+
+async function fetchLiriQoTracks(params = {}, timeoutMs = 12000) {
+  const url = new URL(`${LIRIQO_BASE}/lyrics`);
+  for (const [k, v] of Object.entries(params)) {
+    if (v === undefined || v === null || v === '') continue;
+    url.searchParams.set(k, String(v));
+  }
+  if (!url.searchParams.has('fast') && !url.searchParams.has('full')) {
+    url.searchParams.set('fast', '1');
+  }
+
+  const cacheKey = url.searchParams.toString();
+  if (liriqoQueryCache.has(cacheKey)) {
+    return { tracks: liriqoQueryCache.get(cacheKey), rateLimited: false, error: '' };
+  }
+
+  if (Date.now() < liriqoCooldownUntil) {
+    const waitSec = Math.ceil((liriqoCooldownUntil - Date.now()) / 1000);
+    return { tracks: [], rateLimited: true, error: `LiriQo лимит запросов (повторите через ${waitSec}с)` };
+  }
+
+  if (liriqoInflight.has(cacheKey)) {
+    return liriqoInflight.get(cacheKey);
+  }
+
+  const promise = (async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url.href, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal
+      });
+      if (res.status === 404) {
+        setBoundedCache(liriqoQueryCache, cacheKey, [], 150);
+        return { tracks: [], rateLimited: false, error: '' };
+      }
+      if (res.status === 429) {
+        const ra = Number(res.headers.get('retry-after'));
+        const coolSec = Number.isFinite(ra) && ra > 0 ? Math.min(60, ra) : 15;
+        liriqoCooldownUntil = Date.now() + coolSec * 1000;
+        return { tracks: [], rateLimited: true, error: `LiriQo HTTP 429 (повторите через ${coolSec}с)` };
+      }
+      if (!res.ok) {
+        return { tracks: [], rateLimited: false, error: `LiriQo HTTP ${res.status}` };
+      }
+
+      const json = await res.json().catch(() => null);
+      if (!json || typeof json !== 'object') {
+        return { tracks: [], rateLimited: false, error: 'Некорректный ответ LiriQo' };
+      }
+      if (json.error) {
+        if (/rate\s*limit/i.test(String(json.error))) {
+          liriqoCooldownUntil = Date.now() + 15000;
+          return { tracks: [], rateLimited: true, error: String(json.error) };
+        }
+        return { tracks: [], rateLimited: false, error: String(json.error) };
+      }
+
+      const normalized = self.SoundLyricsSearch.normalizeLiriQoResponse(json);
+      if (normalized.length > 0 || json.count === 0) {
+        setBoundedCache(liriqoQueryCache, cacheKey, normalized, 150);
+      }
+      return { tracks: normalized, rateLimited: false, error: '' };
+    } catch (err) {
+      const msg = err?.name === 'AbortError' ? 'Таймаут запроса LiriQo' : (err?.message || 'Сетевая ошибка LiriQo');
+      return { tracks: [], rateLimited: false, error: msg };
+    } finally {
+      clearTimeout(timer);
+      liriqoInflight.delete(cacheKey);
+    }
+  })();
+
+  liriqoInflight.set(cacheKey, promise);
+  return promise;
+}
+
+function buildLiriQoTrackParams(meta) {
+  if (!meta) return null;
+  const q = [meta.primaryArtist, meta.mainTitle].filter(Boolean).join(' ').trim();
+  return q ? { Q: q, fast: 1 } : null;
+}
+
+async function findLyrics({ artist, title, duration, trackUrl, enableLiriQo = true }) {
+  const cacheKey = `${artist || ''}::${title || ''}::${Math.round(duration || 0)}::lq=${enableLiriQo ? 1 : 0}`;
+  if (lyricsCache.has(cacheKey)) {
+    return { ok: true, ...lyricsCache.get(cacheKey), cached: true };
+  }
+
+  const res = await executeMultiStageSearch({
+    artist,
+    title,
+    duration,
+    trackUrl,
+    collectAllForAlternatives: false
+  });
+
+  const hasVerifiedSynced = Boolean(res.identity?.verified && res.ranked[0]?.record?.syncedLyrics);
+  if (!hasVerifiedSynced && enableLiriQo) {
+    const lqParams = buildLiriQoTrackParams(res.meta, duration);
+    if (lqParams) {
+      const lqRes = await fetchLiriQoTracks(lqParams);
+      if (lqRes.tracks.length > 0) {
+        res.rawPool = self.SoundLyricsSearch.deduplicateCandidates([...res.rawPool, ...lqRes.tracks]);
+        res.ranked = self.SoundLyricsSearch.rankCandidates(
+          res.rawPool,
+          res.meta,
+          duration,
+          self.SoundLyricsSyncEngine
+        );
+        if (res.ranked.length > 0) {
+          res.identity = self.SoundLyricsSearch.verifyStrictTrackIdentity({
+            record: res.ranked[0].record,
+            meta: res.meta,
+            rankedList: res.ranked,
+            scTrack: { duration },
+            allCandidates: res.rawPool,
+            syncEngine: self.SoundLyricsSyncEngine
+          });
+        }
+      }
+    }
+  }
+
+  const bestRecord = res.ranked[0]?.record || null;
+  const alternatives = res.ranked
+    .filter((x) => !bestRecord || String(x.record.id) !== String(bestRecord.id))
+    .slice(0, 3)
+    .map((x) => ({ ...x.record, _matchScore: x.score }));
+
+  const payload = {
+    record: bestRecord,
+    allCandidates: res.rawPool,
+    alternatives,
+    meta: res.meta,
+    identity: res.identity,
+    scPublisherArtist: res.pubHint
+  };
+
+  if (bestRecord || res.rawPool.length > 0) {
+    setBoundedCache(lyricsCache, cacheKey, payload);
+  }
+  return { ok: true, ...payload, cached: false };
+}
+
+async function findAlternativeLyrics({
+  artist,
+  title,
+  duration,
+  trackUrl,
+  publisherArtist = '',
+  excludeIds = [],
+  enableLiriQo = true
+}) {
+  const pubHint = publisherArtist || (await resolveScPublisherHint({ trackUrl, artist, title, duration }));
+  const meta = self.SoundLyricsSearch.parseTrackMetadata(artist, title, pubHint);
+  const lqParams = enableLiriQo ? buildLiriQoTrackParams(meta, duration) : null;
+
+  const [lrclibSettled, liriqoSettled] = await Promise.allSettled([
+    executeMultiStageSearch({
+      artist,
+      title,
+      duration,
+      trackUrl,
+      publisherArtist: pubHint,
+      collectAllForAlternatives: true
+    }),
+    lqParams ? fetchLiriQoTracks(lqParams) : Promise.resolve({ tracks: [] })
+  ]);
+
+  const lrclibPool = lrclibSettled.status === 'fulfilled' ? lrclibSettled.value.rawPool : [];
+  const liriqoPool = liriqoSettled.status === 'fulfilled' ? liriqoSettled.value.tracks || [] : [];
+
+  const combinedPool = self.SoundLyricsSearch.deduplicateCandidates([...lrclibPool, ...liriqoPool]);
+  const ranked = self.SoundLyricsSearch.rankCandidates(
+    combinedPool,
+    meta,
+    duration,
+    self.SoundLyricsSyncEngine
+  );
+
+  const excluded = new Set((excludeIds || []).map(String));
+  const filtered = ranked.filter((x) => !excluded.has(String(x.record.id)));
+
+  const alternatives = filtered.slice(0, 3).map((x) => ({
+    ...x.record,
+    _matchScore: x.score
+  }));
+
+  return {
+    ok: true,
+    alternatives,
+    allCandidates: combinedPool,
+    meta
+  };
+}
+
+async function manualSearch(query, { artist = '', title = '', duration = 0 } = {}) {
+  const list = await cachedLrclibSearch(query);
+  const unique = self.SoundLyricsSearch.deduplicateCandidates(list);
+
+  if (artist || title) {
+    const meta = self.SoundLyricsSearch.parseTrackMetadata(artist, title || query);
+    const ranked = self.SoundLyricsSearch.rankCandidates(unique, meta, duration, self.SoundLyricsSyncEngine);
+    if (ranked.length > 0) {
+      const rankedIds = new Set(ranked.map((r) => String(r.record.id)));
+      const rest = unique.filter((u) => !rankedIds.has(String(u.id)));
+      return {
+        ok: true,
+        results: [...ranked.map((r) => r.record), ...rest].slice(0, 20)
+      };
+    }
+  }
+  return { ok: true, results: unique.slice(0, 20) };
+}
+
+async function manualLiriQoSearch(query, { artist = '', title = '', duration = 0 } = {}) {
+  const q = String(query || '').trim();
+  if (!q) return { ok: true, results: [] };
+
+  const res = await fetchLiriQoTracks({ Q: q, fast: 1 });
+  if (res.error && res.tracks.length === 0) {
+    return { ok: false, error: res.error, results: [] };
+  }
+
+  const unique = self.SoundLyricsSearch.deduplicateCandidates(res.tracks);
+  if (artist || title) {
+    const meta = self.SoundLyricsSearch.parseTrackMetadata(artist, title || q);
+    const ranked = self.SoundLyricsSearch.rankCandidates(unique, meta, duration, self.SoundLyricsSyncEngine);
+    if (ranked.length > 0) {
+      const rankedIds = new Set(ranked.map((r) => String(r.record.id)));
+      const rest = unique.filter((u) => !rankedIds.has(String(u.id)));
+      return {
+        ok: true,
+        results: [...ranked.map((r) => r.record), ...rest].slice(0, 20)
+      };
+    }
+  }
+  return { ok: true, results: unique.slice(0, 20) };
+}
+
+async function getSoundCloudClientId() {
+  const now = Date.now();
+  if (cachedScClientId && now - cachedScClientIdAt < 12 * 3600 * 1000) {
+    return cachedScClientId;
+  }
+
+  const stored = await chrome.storage.local.get(['scClientId', 'scClientIdAt']).catch(() => ({}));
+  if (stored?.scClientId && stored?.scClientIdAt && now - stored.scClientIdAt < 12 * 3600 * 1000) {
+    cachedScClientId = stored.scClientId;
+    cachedScClientIdAt = stored.scClientIdAt;
+    return cachedScClientId;
+  }
+
+  try {
+    const homeRes = await fetch('https://soundcloud.com/discover');
+    const html = await homeRes.text();
+    const scripts = [...html.matchAll(/src="(https:\/\/a-v2\.sndcdn\.com\/assets\/[^"]+\.js)"/g)].map((m) => m[1]);
+    for (const scriptUrl of scripts.slice(-6).reverse()) {
+      const js = await (await fetch(scriptUrl)).text();
+      const m = js.match(/client_id:"([a-zA-Z0-9]{32})"/);
+      if (m && m[1]) {
+        cachedScClientId = m[1];
+        cachedScClientIdAt = now;
+        chrome.storage.local.set({ scClientId: m[1], scClientIdAt: now }).catch(() => {});
+        return m[1];
+      }
+    }
+  } catch {
+  }
+  return null;
+}
+
+async function scApiFetch(url, retryOn401 = true) {
+  let clientId = await getSoundCloudClientId();
+  if (!clientId) return null;
+  const sep = url.includes('?') ? '&' : '?';
+  let res = await fetch(`${url}${sep}client_id=${clientId}`);
+  if ((res.status === 401 || res.status === 403) && retryOn401) {
+    cachedScClientId = null;
+    await chrome.storage.local.remove(['scClientId', 'scClientIdAt']).catch(() => {});
+    clientId = await getSoundCloudClientId();
+    if (!clientId) return null;
+    res = await fetch(`${url}${sep}client_id=${clientId}`);
+  }
+  if (!res.ok) return null;
+  return res.json();
+}
+
+async function resolveCurrentSoundCloudTrack({ trackUrl, artist, title, duration }) {
+  const key = trackUrl || `${artist}::${title}`;
+  if (scTrackCache.has(key)) return scTrackCache.get(key);
+
+  let sound = null;
+  if (trackUrl && trackUrl.includes('soundcloud.com')) {
+    const cleanUrl = trackUrl.split('?')[0];
+    sound = await scApiFetch(`https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(cleanUrl)}`);
+  }
+
+  if (!sound && title) {
+    const q = [artist, title].filter(Boolean).join(' ');
+    const search = await scApiFetch(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&limit=8`);
+    const items = search?.collection || [];
+    if (items.length > 0) {
+      sound = items.find((t) => duration > 0 && Math.abs(t.duration / 1000 - duration) <= 2.5) || items[0];
+    }
+  }
+
+  if (sound && sound.id) {
+    setBoundedCache(scTrackCache, key, sound, 50);
+  }
+  return sound;
+}
+
+async function findReferenceSoundCloudTrack({ artist, title, canonicalOrigDur, curTrackId, publisherArtist }) {
+  const parsed = self.SoundLyricsSearch.parseTrackMetadata(artist, title, publisherArtist);
+  const refArtist = parsed.publisherArtist || parsed.primaryArtist || '';
+  const refTrackName = parsed.mainTitle || title;
+  const q = [refArtist, refTrackName].filter(Boolean).join(' ').trim();
+  if (!q) return null;
+
+  const cacheKey = `ref::${q}::${Math.round(canonicalOrigDur || 0)}`;
+  if (scTrackCache.has(cacheKey)) return scTrackCache.get(cacheKey);
+
+  const search = await scApiFetch(`https://api-v2.soundcloud.com/search/tracks?q=${encodeURIComponent(q)}&limit=15`);
+  const collection = search?.collection || [];
+  if (collection.length === 0) return null;
+
+  const norm = (s) => (s || '').toLowerCase().replace(/[^a-zа-яё0-9\s]/gi, ' ').replace(/\s+/g, ' ').trim();
+  const targetT = norm(refTrackName);
+  const targetA = norm(refArtist);
+
+  let best = null;
+  let bestScore = -1e9;
+
+  for (const item of collection) {
+    if (!item || item.id === curTrackId) continue;
+    const itemDur = (item.duration || 0) / 1000;
+    if (itemDur < 15) continue;
+
+    const transcodings = item.media?.transcodings || [];
+    const hasFullStream = transcodings.some((t) => !t.snipped && t.format?.protocol !== 'ctr-encrypted-hls');
+    if (!hasFullStream && !item.waveform_url) continue;
+
+    let score = 0;
+    if (hasFullStream) score += 30;
+    if (item.waveform_url) score += 15;
+
+    const fullTitle = item.title || '';
+    if (/\b(slowed|reverb|sped\s*up|speed\s*up|nightcore|daycore|cover|karaoke|instrumental|8d|loop|muffled)\b/i.test(fullTitle)) {
+      score -= 80;
+    }
+
+    if (canonicalOrigDur > 15) {
+      const diff = Math.abs(itemDur - canonicalOrigDur);
+      if (diff <= 1.8) score += 65;
+      else if (diff <= 4.0) score += 45;
+      else if (diff <= 8.0) score += 15;
+      else score -= 40;
+    }
+
+    const iTitle = norm(fullTitle);
+    const iUser = norm(item.publisher_metadata?.artist || item.user?.username || '');
+    if (targetT && iTitle.includes(targetT)) score += 25;
+    if (targetA && (iTitle.includes(targetA) || iUser.includes(targetA))) score += 20;
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = item;
+    }
+  }
+
+  if (best && bestScore >= 25) {
+    setBoundedCache(scTrackCache, cacheKey, best, 50);
+    return best;
+  }
+  return null;
+}
+
+async function fetchWaveformSamples(waveformUrl) {
+  if (!waveformUrl) return null;
+  if (waveformCache.has(waveformUrl)) return waveformCache.get(waveformUrl);
+  try {
+    const res = await fetch(waveformUrl);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (Array.isArray(data?.samples) && data.samples.length >= 20) {
+      setBoundedCache(waveformCache, waveformUrl, data.samples, 60);
+      return data.samples;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function resolveAudioSegmentUrls(soundObj) {
+  const transcodings = soundObj?.media?.transcodings || [];
+  const candidates = transcodings.filter((t) => {
+    if (!t || !t.url || t.snipped) return false;
+    const proto = t.format?.protocol || '';
+    const mime = t.format?.mime_type || '';
+    if (proto.includes('encrypted')) return false;
+    return proto === 'progressive' || (proto === 'hls' && mime.includes('mp4'));
+  });
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    const rank = (t) => {
+      if (t.format?.protocol === 'progressive' && t.format?.mime_type?.includes('mpeg')) return 0;
+      if (t.preset === 'aac_96k') return 1;
+      if (t.preset === 'aac_160k') return 2;
+      return 3;
+    };
+    return rank(a) - rank(b);
+  });
+
+  const chosen = candidates[0];
+  const streamMeta = await scApiFetch(chosen.url);
+  if (!streamMeta?.url) return null;
+
+  if (chosen.format?.protocol === 'progressive') {
+    return [streamMeta.url];
+  }
+
+  const m3u8Res = await fetch(streamMeta.url);
+  if (!m3u8Res.ok) return null;
+  const m3u8 = await m3u8Res.text();
+
+  const urls = [];
+  const mapMatch = m3u8.match(/#EXT-X-MAP:URI="([^"]+)"/);
+  if (mapMatch && mapMatch[1]) urls.push(mapMatch[1]);
+  for (const line of m3u8.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed && !trimmed.startsWith('#')) {
+      urls.push(trimmed);
+    }
+  }
+  return urls.length > 0 ? urls : null;
+}
+
+async function ensureOffscreenDocument() {
+  if (!chrome.offscreen) return false;
+  try {
+    const contexts = await chrome.runtime.getContexts?.({
+      contextTypes: ['OFFSCREEN_DOCUMENT'],
+      documentUrls: [chrome.runtime.getURL('offscreen.html')]
+    });
+    if (contexts && contexts.length > 0) return true;
+  } catch {
+  }
+
+  if (!offscreenCreatePromise) {
+    offscreenCreatePromise = chrome.offscreen
+      .createDocument({
+        url: 'offscreen.html',
+        reasons: ['WORKERS'],
+        justification: 'Run Web Audio API decoding and Web Worker DSP lyrics synchronization off the main thread'
+      })
+      .catch((err) => {
+        if (!String(err?.message || '').includes('single offscreen')) {
+          throw err;
+        }
+      })
+      .finally(() => {
+        offscreenCreatePromise = null;
+      });
+  }
+  try {
+    await offscreenCreatePromise;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function runSyncThroughOffscreenOrLocal(payload) {
+  const hasOffscreen = await ensureOffscreenDocument();
+  if (hasOffscreen) {
+    try {
+      const resp = await chrome.runtime.sendMessage({
+        target: 'offscreen',
+        type: 'OFFSCREEN_ANALYZE_SYNC',
+        payload
+      });
+      if (resp && resp.ok && resp.result) {
+        return resp.result;
+      }
+    } catch {
+    }
+  }
+
+  return self.SoundLyricsSyncEngine.synchronizeLyrics({
+    rawLines: payload.rawLines,
+    lyricsMeta: payload.lyricsMeta,
+    allCandidates: payload.allCandidates,
+    scTrack: payload.scTrack,
+    signals: {
+      curWaveform: payload.signals?.curWaveform || null,
+      refWaveform: payload.signals?.refWaveform || null,
+      refDurationSec: payload.signals?.refDurationSec || 0,
+      fallbackReason: payload.signals?.fallbackReason || (!hasOffscreen ? 'Offscreen API unavailable; running in Service Worker' : null)
+    },
+    options: payload.options
+  });
+}
+
+async function handleProgressiveSync(payload, tabId) {
+  const {
+    requestKey,
+    rawLines,
+    lyricsMeta,
+    allCandidates,
+    scTrack,
+    options
+  } = payload;
+
+  const consensus = self.SoundLyricsSyncEngine.resolveCanonicalDuration(lyricsMeta, allCandidates, 0);
+
+  const curSound = await resolveCurrentSoundCloudTrack(scTrack);
+  const refinedScTrack = {
+    ...scTrack,
+    duration: curSound?.duration ? curSound.duration / 1000 : scTrack.duration
+  };
+
+  const refSound = await findReferenceSoundCloudTrack({
+    artist: lyricsMeta?.artistName || scTrack.artist,
+    title: lyricsMeta?.trackName || scTrack.title,
+    canonicalOrigDur: consensus.canonicalDuration,
+    curTrackId: curSound?.id,
+    publisherArtist: curSound?.publisher_metadata?.artist
+  });
+
+  const [curWaveform, refWaveform] = await Promise.all([
+    fetchWaveformSamples(curSound?.waveform_url),
+    fetchWaveformSamples(refSound?.waveform_url)
+  ]);
+
+  const refDurSec = refSound?.duration ? refSound.duration / 1000 : consensus.canonicalDuration;
+  const curWfKey = curSound?.id ? `wf::${curSound.id}` : null;
+  const refWfKey = refSound?.id ? `wf::${refSound.id}` : null;
+
+  const stage1Result = await runSyncThroughOffscreenOrLocal({
+    rawLines,
+    lyricsMeta,
+    allCandidates,
+    scTrack: refinedScTrack,
+    signals: {
+      curWaveformKey: curWfKey,
+      curWaveform,
+      refWaveformKey: refWfKey,
+      refWaveform,
+      refDurationSec,
+      fallbackReason: !curWaveform
+        ? 'SoundCloud waveform not accessible; using canonical consensus'
+        : (!refWaveform ? 'Reference original SoundCloud track not found; using canonical consensus' : null)
+    },
+    options
+  });
+
+  const canRunStage2Pcm = Boolean(
+    options?.autoCorrect !== false &&
+    curSound?.id &&
+    (curSound.media?.transcodings?.length > 0)
+  );
+
+  if (tabId && canRunStage2Pcm) {
+    chrome.tabs.sendMessage(tabId, {
+      type: 'SYNC_STAGE_UPDATE',
+      requestKey,
+      stage: 1,
+      scTrack: refinedScTrack,
+      result: stage1Result
+    }).catch(() => {});
+
+    (async () => {
+      try {
+        const [curUrls, refUrls] = await Promise.all([
+          resolveAudioSegmentUrls(curSound),
+          refSound ? resolveAudioSegmentUrls(refSound) : Promise.resolve(null)
+        ]);
+
+        if (!curUrls && !refUrls) return;
+
+        const stage2Result = await runSyncThroughOffscreenOrLocal({
+          rawLines,
+          lyricsMeta,
+          allCandidates,
+          scTrack: refinedScTrack,
+          signals: {
+            curWaveformKey: curWfKey,
+            curWaveform,
+            refWaveformKey: refWfKey,
+            refWaveform,
+            refDurationSec,
+            curStream: curUrls ? { key: `pcm::${curSound.id}`, urls: curUrls } : null,
+            refStream: refUrls && refSound?.id ? { key: `pcm::${refSound.id}`, urls: refUrls } : null
+          },
+          options
+        });
+
+        chrome.tabs.sendMessage(tabId, {
+          type: 'SYNC_STAGE_UPDATE',
+          requestKey,
+          stage: 2,
+          scTrack: refinedScTrack,
+          result: stage2Result
+        }).catch(() => {});
+      } catch {
+      }
+    })();
+  }
+
+  return { stage: 1, scTrack: refinedScTrack, result: stage1Result };
+}
+
+const TRANSLATION_CACHE_KEY = 'scLyricsTranslationCache';
+const TRANSLATION_CACHE_MAX_ITEMS = 80;
+let translationStorageWriteQueue = Promise.resolve();
+
+const translationStorageAdapter = {
+  async get(key) {
+    try {
+      const res = await chrome.storage.local.get([TRANSLATION_CACHE_KEY]);
+      const map = res && res[TRANSLATION_CACHE_KEY];
+      return (map && map[key]) || null;
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    translationStorageWriteQueue = translationStorageWriteQueue.then(async () => {
+      try {
+        const res = await chrome.storage.local.get([TRANSLATION_CACHE_KEY]);
+        const map = (res && res[TRANSLATION_CACHE_KEY]) || {};
+        map[key] = value;
+        const entries = Object.entries(map);
+        if (entries.length > TRANSLATION_CACHE_MAX_ITEMS) {
+          entries.sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0));
+          const pruned = Object.fromEntries(entries.slice(0, TRANSLATION_CACHE_MAX_ITEMS));
+          await chrome.storage.local.set({ [TRANSLATION_CACHE_KEY]: pruned });
+        } else {
+          await chrome.storage.local.set({ [TRANSLATION_CACHE_KEY]: map });
+        }
+      } catch {
+      }
+    });
+    return translationStorageWriteQueue;
+  }
+};
+
+const translationService = new self.SoundLyricsTranslationService.TranslationService({
+  storageAdapter: translationStorageAdapter
+});
+
+const UPDATE_CACHE_KEY = 'scLyricsUpdateCache';
+const UPDATE_CACHE_TTL_MS = 30 * 60 * 1000;
+const RELEASES_PAGE_URL = 'https://github.com/Crone720/SoundLyrics/releases';
+const REMOTE_MANIFEST_URLS = [
+  'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/manifest.json',
+  'https://raw.githubusercontent.com/Crone720/SoundLyrics/master/manifest.json'
+];
+let updateCacheMem = null;
+
+async function checkManifestUpdate({ force = false } = {}) {
+  const currentVersion = String(chrome.runtime.getManifest()?.version || '').trim().replace(/^v/i, '');
+  const now = Date.now();
+
+  if (!force && updateCacheMem && updateCacheMem.currentVersion === currentVersion && now - updateCacheMem.checkedAt < UPDATE_CACHE_TTL_MS) {
+    return updateCacheMem;
+  }
+
+  if (!force) {
+    try {
+      const stored = await chrome.storage.local.get([UPDATE_CACHE_KEY]);
+      const cached = stored?.[UPDATE_CACHE_KEY];
+      if (cached && cached.currentVersion === currentVersion && now - (cached.checkedAt || 0) < UPDATE_CACHE_TTL_MS) {
+        updateCacheMem = cached;
+        return cached;
+      }
+    } catch {
+    }
+  }
+
+  let remoteVersion = '';
+  for (const url of REMOTE_MANIFEST_URLS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const json = await res.json();
+      const v = String(json?.version || '').trim().replace(/^v/i, '');
+      if (v) {
+        remoteVersion = v;
+        break;
+      }
+    } catch {
+      clearTimeout(timer);
+    }
+  }
+
+  if (!remoteVersion) {
+    return {
+      ok: false,
+      currentVersion,
+      remoteVersion: '',
+      hasUpdate: false,
+      releasesUrl: RELEASES_PAGE_URL
+    };
+  }
+
+  const result = {
+    ok: true,
+    currentVersion,
+    remoteVersion,
+    hasUpdate: Boolean(currentVersion && remoteVersion !== currentVersion),
+    releasesUrl: RELEASES_PAGE_URL,
+    checkedAt: now
+  };
+  updateCacheMem = result;
+  try {
+    await chrome.storage.local.set({ [UPDATE_CACHE_KEY]: result });
+  } catch {
+  }
+  return result;
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!message || !message.type || message.target === 'offscreen') return false;
+
+  if (message.type === 'CHECK_UPDATE') {
+    checkManifestUpdate(message.payload || {})
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, hasUpdate: false, releasesUrl: RELEASES_PAGE_URL }));
+    return true;
+  }
+
+  if (message.type === 'TRANSLATE_LYRICS') {
+    translationService
+      .translateLyricsPayload(message.payload || {})
+      .then(sendResponse)
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err?.message || 'Не удалось перевести текст',
+          code: err?.code || 'TRANSLATION_ERROR'
+        })
+      );
+    return true;
+  }
+
+  if (message.type === 'ROMANIZE_LYRICS') {
+    translationService
+      .romanizeLyricsPayload(message.payload || {})
+      .then(sendResponse)
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err?.message || 'Не удалось сформировать произношение'
+        })
+      );
+    return true;
+  }
+
+  if (message.type === 'LRCLIB_FIND') {
+    findLyrics(message.payload || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'LRCLIB error' }));
+    return true;
+  }
+
+  if (message.type === 'LRCLIB_FIND_ALTERNATIVES') {
+    findAlternativeLyrics(message.payload || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'LRCLIB alternatives error' }));
+    return true;
+  }
+
+  if (message.type === 'LRCLIB_SEARCH') {
+    manualSearch(message.query || '', message.context || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'LRCLIB search error' }));
+    return true;
+  }
+
+  if (message.type === 'LIRIQO_SEARCH') {
+    manualLiriQoSearch(message.query || '', message.context || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'LiriQo search error' }));
+    return true;
+  }
+
+  if (message.type === 'RUN_AUDIO_SYNC') {
+    handleProgressiveSync(message.payload || {}, sender?.tab?.id)
+      .then((data) => sendResponse({ ok: true, ...data }))
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Sync error' }));
+    return true;
+  }
+
+  if (message.type === 'RECOMPUTE_SYNC') {
+    runSyncThroughOffscreenOrLocal(message.payload || {})
+      .then((result) => sendResponse({ ok: true, result }))
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Recompute error' }));
+    return true;
+  }
+
+  return false;
+});

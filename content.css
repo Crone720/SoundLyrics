@@ -1,0 +1,71 @@
+.sc-lyrics-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 4px 0 10px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #e6e0e9;
+  cursor: pointer;
+  align-self: center;
+  flex-shrink: 0;
+  transition: background-color 180ms cubic-bezier(0.2, 0, 0, 1),
+              color 180ms cubic-bezier(0.2, 0, 0, 1),
+              transform 150ms cubic-bezier(0.2, 0, 0, 1);
+  position: relative;
+  z-index: 2;
+}
+
+.sc-lyrics-bar-btn.is-light-bar {
+  color: #333333;
+}
+
+.sc-lyrics-bar-btn:hover {
+  background-color: rgba(208, 188, 255, 0.22);
+  color: #D0BCFF;
+}
+
+.sc-lyrics-bar-btn.is-light-bar:hover {
+  background-color: rgba(103, 80, 164, 0.14);
+  color: #6750A4;
+}
+
+.sc-lyrics-bar-btn:active {
+  transform: scale(0.92);
+}
+
+.sc-lyrics-bar-btn.is-active {
+  background-color: #D0BCFF;
+  color: #381E72;
+}
+
+.sc-lyrics-bar-btn.is-light-bar.is-active {
+  background-color: #6750A4;
+  color: #FFFFFF;
+}
+
+.sc-lyrics-bar-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  pointer-events: none;
+  display: block;
+}
+
+body.sc-lyrics-silent-queue .queue {
+  opacity: 0.001 !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+
+html.sc-lyrics-scroll-lock,
+body.sc-lyrics-scroll-lock,
+body.sc-lyrics-scroll-lock #app,
+body.sc-lyrics-scroll-lock .l-container {
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+}
