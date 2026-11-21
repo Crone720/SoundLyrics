@@ -237,8 +237,12 @@ async function findLyrics({ artist, title, duration, trackUrl, enableLiriQo = tr
     collectAllForAlternatives: false
   });
 
-  const hasVerifiedSynced = Boolean(res.identity?.verified && res.ranked[0]?.record?.syncedLyrics);
-  if (!hasVerifiedSynced && enableLiriQo) {
+  const hasVerifiedKaraoke = Boolean(
+    res.identity?.verified &&
+    res.ranked[0]?.record?.syncedLyrics &&
+    res.ranked[0]?.record?.hasWordTiming
+  );
+  if (!hasVerifiedKaraoke && enableLiriQo) {
     const lqParams = buildLiriQoTrackParams(res.meta, duration);
     if (lqParams) {
       const lqRes = await fetchLiriQoTracks(lqParams);
@@ -292,6 +296,9 @@ async function findAlternativeLyrics({
   trackUrl,
   publisherArtist = '',
   excludeIds = [],
+  currentSyncedLyrics = '',
+  currentPlainLyrics = '',
+  currentHasWordTiming = false,
   enableLiriQo = true
 }) {
   const pubHint = publisherArtist || (await resolveScPublisherHint({ trackUrl, artist, title, duration }));
@@ -322,7 +329,23 @@ async function findAlternativeLyrics({
   );
 
   const excluded = new Set((excludeIds || []).map(String));
-  const filtered = ranked.filter((x) => !excluded.has(String(x.record.id)));
+  const normalizeLyricsBody = (s) => String(s || '').trim().replace(/\r?\n/g, '\n').replace(/[ \t]+/g, ' ');
+  const curSyncedNorm = normalizeLyricsBody(currentSyncedLyrics);
+  const curPlainNorm = normalizeLyricsBody(currentPlainLyrics);
+
+  const filtered = ranked.filter((x) => {
+    const rec = x.record;
+    if (excluded.has(String(rec.id))) return false;
+    const candSyncedNorm = normalizeLyricsBody(rec.syncedLyrics);
+    const candPlainNorm = normalizeLyricsBody(rec.plainLyrics);
+    if (curSyncedNorm && candSyncedNorm && candSyncedNorm === curSyncedNorm && Boolean(rec.hasWordTiming) === Boolean(currentHasWordTiming)) {
+      return false;
+    }
+    if (!curSyncedNorm && curPlainNorm && !candSyncedNorm && candPlainNorm && candPlainNorm === curPlainNorm) {
+      return false;
+    }
+    return true;
+  });
 
   const alternatives = filtered.slice(0, 3).map((x) => ({
     ...x.record,
@@ -799,18 +822,287 @@ const translationService = new self.SoundLyricsTranslationService.TranslationSer
 const UPDATE_CACHE_KEY = 'scLyricsUpdateCache';
 const UPDATE_CACHE_TTL_MS = 30 * 60 * 1000;
 const RELEASES_PAGE_URL = 'https://github.com/Crone720/SoundLyrics/releases';
+const PROJECT_GITHUB_URL = 'https://github.com/Crone720/SoundLyrics';
 const REMOTE_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/manifest.json',
   'https://raw.githubusercontent.com/Crone720/SoundLyrics/master/manifest.json'
 ];
 let updateCacheMem = null;
 
+const DISCORD_NATIVE_HOST = 'com.crone720.soundlyrics_rpc';
+const DEFAULT_DISCORD_CLIENT_ID = '1573300461900144702';
+let discordPort = null;
+let discordConnected = false;
+let discordUser = '';
+let discordError = '';
+let discordCurrentClientId = '';
+let discordPendingConnect = null;
+
+function getDiscordStatus() {
+  return {
+    ok: discordConnected,
+    connected: discordConnected,
+    user: discordUser,
+    error: discordError
+  };
+}
+
+function broadcastDiscordStatus() {
+  if (!chrome.tabs?.query) return;
+  chrome.tabs.query({ url: '*://soundcloud.com/*' }, (tabs) => {
+    if (chrome.runtime.lastError || !Array.isArray(tabs)) return;
+    for (const tab of tabs) {
+      if (tab?.id != null) {
+        chrome.tabs.sendMessage(tab.id, {
+          type: 'DISCORD_STATUS_UPDATE',
+          status: getDiscordStatus()
+        }).catch(() => {});
+      }
+    }
+  });
+}
+
+function resolvePendingDiscord(status) {
+  if (discordPendingConnect) {
+    const fn = discordPendingConnect;
+    discordPendingConnect = null;
+    fn(status);
+  }
+}
+
+function closeDiscordPort(errorMsg = '') {
+  if (discordPort) {
+    try {
+      discordPort.disconnect();
+    } catch {
+    }
+    discordPort = null;
+  }
+  discordConnected = false;
+  discordUser = '';
+  if (errorMsg) discordError = errorMsg;
+  resolvePendingDiscord(getDiscordStatus());
+  broadcastDiscordStatus();
+}
+
+function ensureDiscordNativePort() {
+  if (discordPort) return discordPort;
+  if (!chrome.runtime?.connectNative) {
+    discordError = 'Native Messaging недоступен';
+    return null;
+  }
+  try {
+    const port = chrome.runtime.connectNative(DISCORD_NATIVE_HOST);
+    port.onMessage.addListener((msg) => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'STATUS') {
+        discordConnected = Boolean(msg.connected);
+        discordUser = msg.user || '';
+        discordError = msg.connected ? '' : (msg.error || 'Не удалось подключиться к Discord');
+        resolvePendingDiscord(getDiscordStatus());
+        broadcastDiscordStatus();
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      const lastErr = chrome.runtime.lastError?.message || '';
+      discordPort = null;
+      discordConnected = false;
+      discordUser = '';
+      discordError = lastErr
+        ? 'Не удалось подключиться к Discord (проверьте discord_rpc/install.bat)'
+        : 'Соединение с Discord закрыто';
+      resolvePendingDiscord(getDiscordStatus());
+      broadcastDiscordStatus();
+    });
+    discordPort = port;
+    return port;
+  } catch {
+    discordError = 'Не удалось подключиться к Discord';
+    return null;
+  }
+}
+
+async function connectDiscordRpc({ clientId = '', force = false } = {}) {
+  const cleanId = String(clientId || discordCurrentClientId || DEFAULT_DISCORD_CLIENT_ID).trim();
+  if (!/^\d{15,22}$/.test(cleanId)) {
+    discordConnected = false;
+    discordError = 'Укажите Discord Client ID в настройках';
+    return getDiscordStatus();
+  }
+  if (discordConnected && discordPort && discordCurrentClientId === cleanId && !force) {
+    return getDiscordStatus();
+  }
+  if (force && discordPort) {
+    closeDiscordPort();
+  }
+  discordCurrentClientId = cleanId;
+  const port = ensureDiscordNativePort();
+  if (!port) {
+    return getDiscordStatus();
+  }
+
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      if (discordPendingConnect) {
+        discordError = 'Таймаут подключения к Discord';
+        discordConnected = false;
+        resolvePendingDiscord(getDiscordStatus());
+      }
+    }, 5000);
+
+    discordPendingConnect = (status) => {
+      clearTimeout(timer);
+      resolve(status);
+    };
+
+    try {
+      port.postMessage({ type: 'CONNECT', clientId: cleanId });
+    } catch {
+      clearTimeout(timer);
+      closeDiscordPort('Не удалось подключиться к Discord');
+      resolve(getDiscordStatus());
+    }
+  });
+}
+
+const DEFAULT_SOUNDCLOUD_ICON_URL = 'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/icons/soundcloud_md3.png';
+
+function buildDiscordActivity(payload = {}) {
+  if (payload.mode === 'browsing' && payload.pageActivity) {
+    const page = payload.pageActivity || {};
+    const details = String(page.details || 'На SoundCloud').trim().slice(0, 128) || 'На SoundCloud';
+    const state = String(page.state || 'SoundCloud').trim().slice(0, 128) || 'SoundCloud';
+    const pageUrl = String(page.url || '').trim();
+    const pageImage = String(page.image || '').trim();
+
+    const activity = {
+      type: 2,
+      details,
+      state,
+      assets: {
+        large_image: /^https?:\/\//i.test(pageImage) ? pageImage : DEFAULT_SOUNDCLOUD_ICON_URL
+      }
+    };
+
+    const buttons = [];
+    if (payload.showListenBtn !== false && /^https?:\/\//i.test(pageUrl)) {
+      buttons.push({ label: 'Открыть на SoundCloud', url: pageUrl });
+    }
+    if (payload.showProjectBtn !== false) {
+      buttons.push({ label: 'SoundLyrics', url: PROJECT_GITHUB_URL });
+    }
+    if (buttons.length > 0) {
+      activity.buttons = buttons.slice(0, 2);
+    }
+
+    return activity;
+  }
+
+  const track = payload.track || {};
+  const title = String(track.title || 'SoundCloud').trim().slice(0, 128) || 'SoundCloud';
+  const artist = String(track.artist || 'SoundCloud').trim().slice(0, 128) || 'SoundCloud';
+  const artwork = String(track.artwork || '').trim();
+  const trackUrl = String(track.trackUrl || '').trim();
+
+  const assets = {
+    large_image: /^https?:\/\//i.test(artwork) ? artwork : DEFAULT_SOUNDCLOUD_ICON_URL
+  };
+  if (payload.showLyricLine && payload.lyricLine) {
+    assets.large_text = String(payload.lyricLine).trim().slice(0, 128);
+  }
+
+  const activity = {
+    type: 2,
+    details: title,
+    state: track.isPlaying ? artist : `${artist} (Пауза)`.slice(0, 128),
+    assets
+  };
+
+  if (payload.showTimestamps !== false && track.isPlaying && Number(track.duration) > 0 && Number.isFinite(track.currentTime)) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const curSec = Math.max(0, Math.floor(track.currentTime));
+    const durSec = Math.max(curSec, Math.floor(track.duration));
+    activity.timestamps = {
+      start: nowSec - curSec,
+      end: nowSec + (durSec - curSec)
+    };
+  }
+
+  const buttons = [];
+  if (payload.showListenBtn !== false && /^https?:\/\//i.test(trackUrl)) {
+    buttons.push({ label: 'Слушать на SoundCloud', url: trackUrl });
+  }
+  if (payload.showProjectBtn !== false) {
+    buttons.push({ label: 'SoundLyrics', url: PROJECT_GITHUB_URL });
+  }
+  if (buttons.length > 0) {
+    activity.buttons = buttons.slice(0, 2);
+  }
+
+  return activity;
+}
+
+async function updateDiscordActivity(payload = {}) {
+  const cleanId = String(payload.clientId || discordCurrentClientId || DEFAULT_DISCORD_CLIENT_ID).trim();
+  if (!discordConnected || !discordPort || (cleanId && cleanId !== discordCurrentClientId)) {
+    const status = await connectDiscordRpc({ clientId: cleanId, force: false });
+    if (!status.connected) return status;
+  }
+  try {
+    discordPort.postMessage({
+      type: 'SET_ACTIVITY',
+      clientId: discordCurrentClientId,
+      activity: buildDiscordActivity(payload)
+    });
+    return getDiscordStatus();
+  } catch {
+    closeDiscordPort('Не удалось подключиться к Discord');
+    return getDiscordStatus();
+  }
+}
+
+function disconnectDiscordRpc() {
+  if (discordPort) {
+    try {
+      discordPort.postMessage({ type: 'DISCONNECT' });
+    } catch {
+    }
+  }
+  closeDiscordPort();
+  return getDiscordStatus();
+}
+
+function isRemoteVersionNewer(remoteVer, currentVer) {
+  const parseParts = (v) =>
+    String(v || '')
+      .trim()
+      .replace(/^v/i, '')
+      .split('.')
+      .map((part) => {
+        const m = String(part).match(/^\d+/);
+        return m ? parseInt(m[0], 10) : 0;
+      });
+  const r = parseParts(remoteVer);
+  const c = parseParts(currentVer);
+  const len = Math.max(r.length, c.length);
+  for (let i = 0; i < len; i++) {
+    const rv = r[i] || 0;
+    const cv = c[i] || 0;
+    if (rv > cv) return true;
+    if (rv < cv) return false;
+  }
+  return false;
+}
+
 async function checkManifestUpdate({ force = false } = {}) {
   const currentVersion = String(chrome.runtime.getManifest()?.version || '').trim().replace(/^v/i, '');
   const now = Date.now();
 
   if (!force && updateCacheMem && updateCacheMem.currentVersion === currentVersion && now - updateCacheMem.checkedAt < UPDATE_CACHE_TTL_MS) {
-    return updateCacheMem;
+    return {
+      ...updateCacheMem,
+      hasUpdate: isRemoteVersionNewer(updateCacheMem.remoteVersion, currentVersion)
+    };
   }
 
   if (!force) {
@@ -818,8 +1110,12 @@ async function checkManifestUpdate({ force = false } = {}) {
       const stored = await chrome.storage.local.get([UPDATE_CACHE_KEY]);
       const cached = stored?.[UPDATE_CACHE_KEY];
       if (cached && cached.currentVersion === currentVersion && now - (cached.checkedAt || 0) < UPDATE_CACHE_TTL_MS) {
-        updateCacheMem = cached;
-        return cached;
+        const normalized = {
+          ...cached,
+          hasUpdate: isRemoteVersionNewer(cached.remoteVersion, currentVersion)
+        };
+        updateCacheMem = normalized;
+        return normalized;
       }
     } catch {
     }
@@ -858,7 +1154,7 @@ async function checkManifestUpdate({ force = false } = {}) {
     ok: true,
     currentVersion,
     remoteVersion,
-    hasUpdate: Boolean(currentVersion && remoteVersion !== currentVersion),
+    hasUpdate: Boolean(currentVersion && isRemoteVersionNewer(remoteVersion, currentVersion)),
     releasesUrl: RELEASES_PAGE_URL,
     checkedAt: now
   };
@@ -878,6 +1174,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then(sendResponse)
       .catch(() => sendResponse({ ok: false, hasUpdate: false, releasesUrl: RELEASES_PAGE_URL }));
     return true;
+  }
+
+  if (message.type === 'DISCORD_RPC_CONNECT') {
+    connectDiscordRpc(message.payload || {})
+      .then(sendResponse)
+      .catch(() => sendResponse(getDiscordStatus()));
+    return true;
+  }
+
+  if (message.type === 'DISCORD_RPC_UPDATE') {
+    updateDiscordActivity(message.payload || {})
+      .then(sendResponse)
+      .catch(() => sendResponse(getDiscordStatus()));
+    return true;
+  }
+
+  if (message.type === 'DISCORD_RPC_DISCONNECT') {
+    sendResponse(disconnectDiscordRpc());
+    return false;
+  }
+
+  if (message.type === 'DISCORD_RPC_STATUS') {
+    sendResponse(getDiscordStatus());
+    return false;
   }
 
   if (message.type === 'TRANSLATE_LYRICS') {

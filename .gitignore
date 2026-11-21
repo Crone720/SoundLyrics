@@ -4,6 +4,7 @@ build/
 *.crx
 *.pem
 *.zip
+*.rar
 *.log
 *.tmp
 .DS_Store
@@ -11,3 +12,5 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+discord_rpc/com.crone720.soundlyrics_rpc.json
+discord_rpc/*.exe

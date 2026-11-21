@@ -618,7 +618,7 @@ function cleanCandidateTitleForMatch(trackName) {
       else if (bestArtistSim.score < 0.25 && featArtistMatchScore < 0.5) score -= 24;
     }
 
-    if (item.syncedLyrics) score += item.hasWordTiming ? 24 : 22;
+    if (item.syncedLyrics) score += item.hasWordTiming ? 38 : 22;
     else if (item.plainLyrics) {
       score += item.source === 'liriqo' && item.provider === 'ytm_line' ? -6 : 8;
     } else if (item.instrumental) score += 2;

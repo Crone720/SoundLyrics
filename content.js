@@ -45,6 +45,22 @@
     translationActive: false,
     romanizeEnabled: false,
     karaokeEnabled: true,
+    discordEnabled: false,
+    discordClientId: '1573300461900144702',
+    discordShowListenBtn: true,
+    discordShowProjectBtn: true,
+    discordShowTimestamps: true,
+    discordShowLyricLine: false,
+    discordConnected: false,
+    discordError: '',
+    discordTutorialSeen: false,
+    discordTutorialOpen: false,
+    discordTutorialStep: 0,
+    searchTutorialSeen: false,
+    searchTutorialOpen: false,
+    lastSearchQuery: '',
+    lastSearchTrackKey: '',
+    lastUpdateInfo: null,
     queueHidden: false,
     lyricsFontSize: 'medium',
     actionsMenuOpen: false,
@@ -122,6 +138,14 @@
   let lastDomTickPerf = 0;
   let lastAccurateClockVal = -1;
   let lastAccurateClockPerf = 0;
+
+  function isExtensionContextValid() {
+    try {
+      return Boolean(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
+    } catch {
+      return false;
+    }
+  }
 
 function cleanSongTitleForSearch(raw) {
     if (!raw) return '';
@@ -1041,6 +1065,9 @@ function getChosenStorageTrackId() {
           trackUrl: state.track.trackUrl,
           publisherArtist: state.lyrics.scPublisherArtist || '',
           excludeIds,
+          currentSyncedLyrics: state.lyrics.meta?.syncedLyrics || '',
+          currentPlainLyrics: state.lyrics.meta?.plainLyrics || '',
+          currentHasWordTiming: Boolean(state.lyrics.meta?.hasWordTiming),
           enableLiriQo: state.useLiriQoFallback
         }
       },
@@ -1060,7 +1087,17 @@ function getChosenStorageTrackId() {
         if (response.meta) {
           state.lyrics.searchMeta = response.meta;
         }
-        state.lyrics.alternatives = (response.alternatives || []).slice(0, 3);
+        const curId = state.lyrics.meta?.id != null ? String(state.lyrics.meta.id) : '';
+        const selectedSet = new Set((state.lyrics.selectedIds || []).map(String));
+        state.lyrics.alternatives = (response.alternatives || [])
+          .filter((a) => {
+            if (!a) return false;
+            const aid = a.id != null ? String(a.id) : '';
+            if (curId && aid === curId) return false;
+            if (aid && selectedSet.has(aid)) return false;
+            return true;
+          })
+          .slice(0, 3);
         updateAlternativesUI();
       }
     );
@@ -1262,16 +1299,570 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     els.updateBanner.classList.add('is-visible');
   }
 
-  function checkForExtensionUpdate(force = false) {
-    if (updateCheckInFlight || !chrome.runtime?.sendMessage) return;
-    updateCheckInFlight = true;
-    chrome.runtime.sendMessage({ type: 'CHECK_UPDATE', payload: { force } }, (res) => {
-      updateCheckInFlight = false;
-      if (chrome.runtime.lastError || !res || !res.ok || !res.hasUpdate) return;
-      if (!state.isOpen) return;
-      if (res.remoteVersion && res.remoteVersion === dismissedUpdateVersion) return;
-      showUpdateBanner(res);
+  const DISCORD_PAUSE_TIMEOUT_MS = 5 * 60 * 1000;
+  let discordToastTimer = null;
+  let lastDiscordSentSig = '';
+  let lastDiscordSentAt = 0;
+  let lastDiscordSentTime = 0;
+  let discordHasPlayedInSession = false;
+  let discordWasPlaying = false;
+  let discordPausedAt = 0;
+  let discordPausedUrl = '';
+
+  function renderLastUpdateUI() {
+    const curVer = chrome.runtime?.getManifest?.()?.version || '1.0.1';
+    if (!els.settingLastUpdateSub) return;
+    const info = state.lastUpdateInfo;
+    if (!info) {
+      els.settingLastUpdateSub.textContent = `Версия ${curVer} · Ещё не проверялось`;
+      if (els.settingLastUpdateAction) els.settingLastUpdateAction.textContent = 'Проверить';
+      return;
+    }
+    if (!info.ok) {
+      els.settingLastUpdateSub.textContent = `Версия ${curVer} · Не удалось проверить`;
+      if (els.settingLastUpdateAction) els.settingLastUpdateAction.textContent = 'Повторить';
+      return;
+    }
+    if (info.hasUpdate) {
+      els.settingLastUpdateSub.textContent = `Версия ${curVer} → Доступна ${info.remoteVersion}`;
+      if (els.settingLastUpdateAction) els.settingLastUpdateAction.textContent = 'Релизы';
+    } else {
+      const checkedLabel = info.checkedAt
+        ? new Date(info.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        : '';
+      els.settingLastUpdateSub.textContent = checkedLabel
+        ? `Версия ${curVer} · Актуально (${checkedLabel})`
+        : `Версия ${curVer} · Актуально`;
+      if (els.settingLastUpdateAction) els.settingLastUpdateAction.textContent = 'Проверить';
+    }
+  }
+
+  function hideDiscordStatusToast() {
+    clearTimeout(discordToastTimer);
+    els.discordToast?.classList.remove('is-visible');
+  }
+
+  function showDiscordStatusToast({ connected, error = '' }) {
+    if (!els.discordToast || !els.discordToastIcon || !els.discordToastText) return;
+    if (!state.discordEnabled) {
+      hideDiscordStatusToast();
+      return;
+    }
+    clearTimeout(discordToastTimer);
+
+    els.discordToastIcon.classList.toggle('is-ok', Boolean(connected));
+    els.discordToastIcon.classList.toggle('is-err', !connected);
+    els.discordToastIcon.innerHTML = connected
+      ? '<svg viewBox="0 0 24 24"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>';
+    els.discordToastText.textContent = connected
+      ? 'Подключено к Discord'
+      : 'Не удалось подключиться к Discord';
+    if (els.discordToastRetryBtn) {
+      els.discordToastRetryBtn.style.display = connected ? 'none' : 'inline-flex';
+      els.discordToastRetryBtn.title = error || 'Повторить подключение к Discord';
+    }
+
+    els.discordToast.classList.add('is-visible');
+    if (connected) {
+      discordToastTimer = setTimeout(() => {
+        els.discordToast?.classList.remove('is-visible');
+      }, 4200);
+    }
+  }
+
+  function renderDiscordSettingsUI() {
+    if (!els.settingDiscordStatusBadge) return;
+    if (!state.discordEnabled) {
+      els.settingDiscordStatusBadge.textContent = 'Выключено';
+      els.settingDiscordStatusBadge.classList.remove('is-ok', 'is-err');
+      if (els.settingDiscordRetryBtn) els.settingDiscordRetryBtn.style.display = 'none';
+      return;
+    }
+    els.settingDiscordStatusBadge.classList.toggle('is-ok', Boolean(state.discordConnected));
+    els.settingDiscordStatusBadge.classList.toggle('is-err', !state.discordConnected);
+    els.settingDiscordStatusBadge.textContent = state.discordConnected
+      ? 'Подключено к Discord'
+      : (state.discordError || 'Не удалось подключиться к Discord');
+    if (els.settingDiscordRetryBtn) {
+      els.settingDiscordRetryBtn.style.display = state.discordConnected ? 'none' : 'inline-flex';
+    }
+  }
+
+  function handleDiscordStatusResponse(res, showPopup = false) {
+    if (!res) return;
+    const prevConnected = state.discordConnected;
+    state.discordConnected = Boolean(res.connected);
+    state.discordError = res.error || '';
+    renderDiscordSettingsUI();
+    if (state.discordEnabled && state.isOpen && (showPopup || prevConnected !== state.discordConnected || !state.discordConnected)) {
+      showDiscordStatusToast({ connected: state.discordConnected, error: state.discordError });
+    }
+  }
+
+  function connectAndSyncDiscordRpc(force = false, showPopup = true) {
+    if (!state.discordEnabled || !chrome.runtime?.sendMessage) return;
+    chrome.runtime.sendMessage(
+      {
+        type: 'DISCORD_RPC_CONNECT',
+        payload: { clientId: state.discordClientId, force }
+      },
+      (res) => {
+        if (chrome.runtime.lastError) {
+          handleDiscordStatusResponse({ connected: false, error: 'Не удалось подключиться к Discord' }, showPopup);
+          return;
+        }
+        handleDiscordStatusResponse(res, showPopup);
+        if (res?.connected) {
+          syncDiscordActivityIfNeeded(true);
+        }
+      }
+    );
+  }
+
+  function getCurrentDiscordLyricLine() {
+    if (!state.discordShowLyricLine) return '';
+    if (state.lyrics.mode !== 'synced' || !Array.isArray(state.lyrics.lines) || state.lyrics.lines.length === 0) {
+      return '';
+    }
+    const cur = state.track.isPlaying ? getInterpolatedCurrentTime() : (state.track.currentTime || 0);
+    const lines = state.lyrics.lines;
+    let idx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].time <= cur) idx = i;
+      else break;
+    }
+    if (idx < 0) return '';
+    const line = lines[idx];
+    if (!line || !line.text) return '♪ •••';
+    return String(line.text).trim().slice(0, 128);
+  }
+
+  const DEFAULT_SOUNDCLOUD_ICON_URL = 'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/icons/soundcloud_md3.png';
+  const SC_RESERVED_ROOTS = new Set([
+    'discover', 'feed', 'stream', 'you', 'upload', 'notifications', 'messages',
+    'settings', 'search', 'charts', 'people', 'pages', 'terms-of-use', 'pro',
+    'go', 'mobile', 'jobs', 'imprint', 'signin', 'signup', 'logout'
+  ]);
+  let discordLeftPausePage = false;
+
+  function getCleanDomText(el) {
+    if (!el) return '';
+    try {
+      const clone = el.cloneNode(true);
+      clone.querySelectorAll('.sc-visuallyhidden, .verifiedBadge, svg, button').forEach((n) => n.remove());
+      return String(clone.textContent || '').replace(/\s+/g, ' ').trim();
+    } catch {
+      return String(el.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+  }
+
+  function formatSlugTitle(slug) {
+    try {
+      return decodeURIComponent(String(slug || '')).replace(/[-_]+/g, ' ').trim();
+    } catch {
+      return String(slug || '').replace(/[-_]+/g, ' ').trim();
+    }
+  }
+
+  function getOwnSoundCloudSlug() {
+    const direct = document.querySelector('a.header__userNavUsernameButton[href]');
+    const candidates = direct ? [direct] : Array.from(document.querySelectorAll('.header__userNav a[href^="/"]'));
+    for (const a of candidates) {
+      const href = String(a.getAttribute('href') || '').trim();
+      const m = href.match(/^\/([^/?#]+)\/?$/);
+      if (m && m[1] && !SC_RESERVED_ROOTS.has(m[1].toLowerCase())) {
+        return m[1].toLowerCase();
+      }
+    }
+    return '';
+  }
+
+  function getProfileDisplayName(fallbackSlug) {
+    const profileEl = document.querySelector(
+      'h1.profileHeaderInfo__userName, .profileHeaderInfo__userName, .userInfoBar__title a, .fullListenHero .soundTitle__usernameText, .listenInfo .soundTitle__usernameText'
+    );
+    const domName = getCleanDomText(profileEl);
+    if (domName) return domName;
+    return formatSlugTitle(fallbackSlug) || fallbackSlug || 'пользователя';
+  }
+
+  function getHeroTitle(fallbackSlug) {
+    const titleEl = document.querySelector('.fullListenHero .soundTitle__title span, .fullListenHero h1.soundTitle__title, h1.soundTitle__title span');
+    const domTitle = getCleanDomText(titleEl);
+    if (domTitle) return domTitle;
+    return formatSlugTitle(fallbackSlug) || 'SoundCloud';
+  }
+
+  function extractArtworkUrlFromElement(el) {
+    if (!el) return '';
+    if (el.tagName === 'IMG' && el.src && /^https?:\/\//i.test(el.src)) {
+      return el.src;
+    }
+    const bg = el.style?.backgroundImage || window.getComputedStyle(el)?.backgroundImage || '';
+    const m = bg.match(/url\(["']?(https?:\/\/[^"')]+)["']?\)/i);
+    return m && m[1] ? m[1] : '';
+  }
+
+  function getPageActivityImage(selectors = []) {
+    for (const sel of selectors) {
+      const el = document.querySelector(sel);
+      const url = extractArtworkUrlFromElement(el);
+      if (url) return url;
+    }
+    return DEFAULT_SOUNDCLOUD_ICON_URL;
+  }
+
+  function getSoundCloudPageActivity() {
+    const pathname = String(window.location.pathname || '/');
+    const search = String(window.location.search || '');
+    const pageUrl = `${window.location.origin}${pathname}${search}`;
+    const parts = pathname.split('/').filter(Boolean);
+    const root = (parts[0] || '').toLowerCase();
+    const profileImgSelectors = ['.profileHeaderInfo__avatar .sc-artwork', '.userAvatar .sc-artwork'];
+    const heroImgSelectors = ['.fullListenHero .sc-artwork', '.listenArtworkWrapper .sc-artwork'];
+    const ownImgSelectors = ['.header__userNavAvatar .sc-artwork', '.header__userNavItem .sc-artwork'];
+
+    const makeResult = (details, stateText = 'SoundCloud', imgSelectors = []) => ({
+      details,
+      state: stateText,
+      url: pageUrl,
+      image: getPageActivityImage(imgSelectors)
     });
+
+    if (parts.length === 0 || root === 'discover' || root === 'feed' || root === 'stream') {
+      return makeResult('На главной странице');
+    }
+
+    if (root === 'you') {
+      const sub = (parts[1] || '').toLowerCase();
+      if (sub === 'likes') return makeResult('Смотрит свои лайки', 'SoundCloud', ownImgSelectors);
+      if (sub === 'sets' || sub === 'albums') return makeResult('Смотрит свои плейлисты', 'SoundCloud', ownImgSelectors);
+      if (sub === 'following' || sub === 'followers') return makeResult('Смотрит свои подписки', 'SoundCloud', ownImgSelectors);
+      if (sub === 'history') return makeResult('Смотрит историю прослушивания', 'SoundCloud', ownImgSelectors);
+      return makeResult('Смотрит свою библиотеку', 'SoundCloud', ownImgSelectors);
+    }
+
+    if (root === 'search') {
+      const q = new URLSearchParams(search).get('q');
+      if (q && q.trim()) {
+        return makeResult('Ищет на SoundCloud', q.trim().slice(0, 128));
+      }
+      return makeResult('В поиске SoundCloud');
+    }
+
+    if (root === 'upload') return makeResult('Загружает трек');
+    if (root === 'notifications') return makeResult('Смотрит уведомления');
+    if (root === 'messages') return makeResult('В сообщениях');
+    if (root === 'settings') return makeResult('В настройках');
+    if (root === 'charts') return makeResult('Смотрит чарты');
+
+    if (!SC_RESERVED_ROOTS.has(root)) {
+      const ownSlug = getOwnSoundCloudSlug();
+      const isOwn = Boolean(ownSlug && root === ownSlug);
+      const userName = getProfileDisplayName(parts[0]);
+      const sub = (parts[1] || '').toLowerCase();
+
+      if (parts.length === 1 || ['tracks', 'popular-tracks', 'albums', 'reposts', 'followers', 'following', 'comments'].includes(sub)) {
+        return makeResult(
+          isOwn ? 'Смотрит свой профиль' : `Смотрит профиль ${userName}`,
+          'SoundCloud',
+          profileImgSelectors
+        );
+      }
+
+      if (sub === 'likes') {
+        return makeResult(
+          isOwn ? 'Смотрит свои лайки' : `Смотрит лайки ${userName}`,
+          'SoundCloud',
+          profileImgSelectors
+        );
+      }
+
+      if (sub === 'sets') {
+        if (parts[2]) {
+          const playlistTitle = getHeroTitle(parts[2]);
+          return makeResult(`Смотрит плейлист ${playlistTitle}`, userName || 'SoundCloud', heroImgSelectors);
+        }
+        return makeResult(
+          isOwn ? 'Смотрит свои плейлисты' : `Смотрит плейлисты ${userName}`,
+          'SoundCloud',
+          profileImgSelectors
+        );
+      }
+
+      const trackPageTitle = getHeroTitle(parts[1]);
+      return makeResult(`Смотрит трек ${trackPageTitle}`, userName || 'SoundCloud', heroImgSelectors);
+    }
+
+    return makeResult('На SoundCloud');
+  }
+
+  function resolveDiscordActivityMode(nowMs) {
+    const currentUrl = `${window.location.origin}${window.location.pathname}${window.location.search}`;
+    const hasTrack = Boolean(state.track?.title);
+    const isPlaying = Boolean(hasTrack && state.track.isPlaying);
+
+    if (isPlaying) {
+      discordHasPlayedInSession = true;
+      discordWasPlaying = true;
+      discordPausedAt = 0;
+      discordPausedUrl = '';
+      discordLeftPausePage = false;
+      return 'track';
+    }
+
+    if (discordHasPlayedInSession && hasTrack) {
+      if (discordWasPlaying) {
+        discordWasPlaying = false;
+        discordPausedAt = nowMs;
+        discordPausedUrl = currentUrl;
+        discordLeftPausePage = false;
+      }
+      if (currentUrl !== discordPausedUrl) {
+        discordLeftPausePage = true;
+      }
+      if (!discordLeftPausePage && nowMs - discordPausedAt < DISCORD_PAUSE_TIMEOUT_MS) {
+        return 'track';
+      }
+    }
+
+    return 'browsing';
+  }
+
+  function syncDiscordActivityIfNeeded(forceSend = false) {
+    if (!state.discordEnabled || !isExtensionContextValid() || !chrome.runtime?.sendMessage) return;
+
+    const nowMs = Date.now();
+    if (!state.discordConnected && !forceSend && nowMs - lastDiscordSentAt < 15000) return;
+
+    const mode = resolveDiscordActivityMode(nowMs);
+    const curSec = Math.round(state.track?.currentTime || 0);
+    const lyricLine = mode === 'track' ? getCurrentDiscordLyricLine() : '';
+    const pageActivity = mode === 'browsing' ? getSoundCloudPageActivity() : null;
+
+    const sig = mode === 'track'
+      ? `track|${state.trackKey}|${state.track.isPlaying ? 1 : 0}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}|${state.discordShowTimestamps ? 1 : 0}|${state.discordShowLyricLine ? 1 : 0}|${lyricLine}`
+      : `browsing|${pageActivity.details}|${pageActivity.state}|${pageActivity.url}|${pageActivity.image || ''}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}`;
+
+    const timeDrift = mode === 'track' ? Math.abs(curSec - lastDiscordSentTime) : 0;
+    const elapsedSinceSend = nowMs - lastDiscordSentAt;
+
+    if (!forceSend && state.discordConnected && sig === lastDiscordSentSig && timeDrift <= 3 && elapsedSinceSend < 25000) {
+      return;
+    }
+    if (!forceSend && state.discordConnected && sig !== lastDiscordSentSig && elapsedSinceSend < 850 && (lyricLine || mode === 'browsing')) {
+      return;
+    }
+
+    lastDiscordSentSig = sig;
+    lastDiscordSentAt = nowMs;
+    lastDiscordSentTime = curSec;
+
+    try {
+      chrome.runtime.sendMessage(
+        {
+          type: 'DISCORD_RPC_UPDATE',
+          payload: {
+            clientId: state.discordClientId,
+            mode,
+            pageActivity,
+            track: state.track,
+            showListenBtn: state.discordShowListenBtn,
+            showProjectBtn: state.discordShowProjectBtn,
+            showTimestamps: state.discordShowTimestamps,
+            showLyricLine: state.discordShowLyricLine,
+            lyricLine
+          }
+        },
+        (res) => {
+          if (!isExtensionContextValid() || chrome.runtime.lastError) return;
+          if (res && typeof res.connected === 'boolean') {
+            if (res.connected !== state.discordConnected) {
+              handleDiscordStatusResponse(res, state.isOpen);
+            } else {
+              state.discordError = res.error || '';
+              renderDiscordSettingsUI();
+            }
+          }
+        }
+      );
+    } catch {
+    }
+  }
+
+  function disconnectDiscordRpc() {
+    state.discordConnected = false;
+    state.discordError = '';
+    lastDiscordSentSig = '';
+    hideDiscordStatusToast();
+    renderDiscordSettingsUI();
+    if (chrome.runtime?.sendMessage) {
+      chrome.runtime.sendMessage({ type: 'DISCORD_RPC_DISCONNECT' }, () => {});
+    }
+  }
+
+  const DISCORD_TUTORIAL_STEPS = [
+    {
+      title: '1. Откройте папку discord_rpc',
+      desc: 'Перейдите в папку с установленным расширением SoundLyrics и откройте вложенную папку discord_rpc. Внутри неё находится файл install.bat.',
+      svg: `<svg viewBox="0 0 360 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="16" y="16" width="136" height="108" rx="14" fill="var(--md-sys-color-surface-container)" stroke="var(--md-sys-color-outline-variant)"/>
+        <path d="M32 38h28l8 8h68v62H32V38z" fill="var(--md-sys-color-surface-container-highest)"/>
+        <text x="42" y="64" fill="var(--md-sys-color-on-surface)" font-size="11" font-weight="600">SoundLyrics/</text>
+        <rect x="42" y="74" width="84" height="24" rx="7" fill="var(--md-sys-color-primary-container)"/>
+        <text x="52" y="90" fill="var(--md-sys-color-on-primary-container)" font-size="11" font-weight="600">discord_rpc/</text>
+        <path d="M162 70h28m0 0-7-7m7 7-7 7" stroke="var(--md-sys-color-primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="200" y="24" width="144" height="92" rx="14" fill="var(--md-sys-color-surface-container)" stroke="var(--md-sys-color-outline-variant)"/>
+        <rect x="214" y="42" width="116" height="32" rx="9" fill="var(--md-sys-color-primary)" opacity="0.18" stroke="var(--md-sys-color-primary)"/>
+        <rect x="223" y="50" width="14" height="16" rx="3" fill="var(--md-sys-color-primary)"/>
+        <text x="245" y="62" fill="var(--md-sys-color-primary)" font-size="12" font-weight="700">install.bat</text>
+        <text x="216" y="96" fill="var(--md-sys-color-on-surface-variant)" font-size="10">soundlyrics_rpc.cs</text>
+      </svg>`
+    },
+    {
+      title: '2. Запустите install.bat один раз',
+      desc: 'Дважды кликните по install.bat. Он сам соберёт soundlyrics_rpc.exe, найдёт ID расширения в Chrome / Edge / Brave, добавит автозагрузку Windows и закроется.',
+      svg: `<svg viewBox="0 0 360 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="18" y="22" width="110" height="96" rx="14" fill="var(--md-sys-color-surface-container)" stroke="var(--md-sys-color-outline-variant)"/>
+        <rect x="30" y="34" width="86" height="20" rx="6" fill="var(--md-sys-color-primary-container)"/>
+        <text x="42" y="48" fill="var(--md-sys-color-on-primary-container)" font-size="11" font-weight="700">install.bat</text>
+        <text x="30" y="74" fill="var(--md-sys-color-on-surface-variant)" font-size="10">1. Сборка .exe</text>
+        <text x="30" y="90" fill="var(--md-sys-color-on-surface-variant)" font-size="10">2. Поиск ID</text>
+        <text x="30" y="106" fill="var(--md-sys-color-on-surface-variant)" font-size="10">3. Автозагрузка</text>
+        <path d="M138 70h26m0 0-7-7m7 7-7 7" stroke="var(--md-sys-color-primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="174" y="22" width="168" height="96" rx="14" fill="var(--md-sys-color-surface-container)" stroke="#16A34A"/>
+        <circle cx="204" cy="54" r="14" fill="#16A34A"/>
+        <path d="M198 54l4 4 8-8" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <text x="226" y="51" fill="var(--md-sys-color-on-surface)" font-size="11" font-weight="700">Installed!</text>
+        <text x="226" y="65" fill="#4ADE80" font-size="10">Chrome · Edge · Brave</text>
+        <rect x="190" y="82" width="136" height="22" rx="7" fill="var(--md-sys-color-surface-container-highest)"/>
+        <text x="200" y="97" fill="var(--md-sys-color-on-surface-variant)" font-size="10">soundlyrics_rpc.exe ✓</text>
+      </svg>`
+    },
+    {
+      title: '3. Обновите расширение и вкладку',
+      desc: 'Откройте chrome://extensions или edge://extensions, нажмите значок обновления ↻ на карточке SoundLyrics, затем обновите вкладку SoundCloud клавишей F5.',
+      svg: `<svg viewBox="0 0 360 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="18" y="22" width="150" height="96" rx="14" fill="var(--md-sys-color-surface-container)" stroke="var(--md-sys-color-outline-variant)"/>
+        <text x="32" y="48" fill="var(--md-sys-color-on-surface)" font-size="12" font-weight="700">SoundLyrics 1.0.1</text>
+        <text x="32" y="65" fill="var(--md-sys-color-on-surface-variant)" font-size="10">Extensions</text>
+        <circle cx="142" cy="90" r="15" fill="var(--md-sys-color-primary)"/>
+        <g transform="translate(132, 80) scale(0.833)">
+          <path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" fill="var(--md-sys-color-on-primary)"/>
+        </g>
+        <text x="32" y="94" fill="var(--md-sys-color-primary)" font-size="10" font-weight="600">Обновить ↻</text>
+        <path d="M178 70h26m0 0-7-7m7 7-7 7" stroke="var(--md-sys-color-primary)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="214" y="22" width="128" height="96" rx="14" fill="var(--md-sys-color-surface-container)" stroke="var(--md-sys-color-outline-variant)"/>
+        <rect x="248" y="42" width="60" height="34" rx="8" fill="var(--md-sys-color-primary-container)" stroke="var(--md-sys-color-primary)"/>
+        <text x="270" y="64" fill="var(--md-sys-color-on-primary-container)" font-size="14" font-weight="700">F5</text>
+        <text x="234" y="98" fill="var(--md-sys-color-on-surface-variant)" font-size="10">SoundCloud вкладка</text>
+      </svg>`
+    },
+    {
+      title: '4. Откройте Discord — всё готово!',
+      desc: 'Запустите Discord Desktop. Статус трека, прогресс-бар и кнопки появятся автоматически (даже без открытия панели). Если Discord открыт позже — нажмите «Обновить».',
+      svg: `<svg viewBox="0 0 360 140" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="22" y="16" width="316" height="108" rx="16" fill="var(--md-sys-color-surface-container)" stroke="#16A34A"/>
+        <rect x="36" y="30" width="52" height="52" rx="12" fill="var(--md-sys-color-primary-container)"/>
+        <g transform="translate(47, 41) scale(1.25)">
+          <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z" fill="var(--md-sys-color-on-primary-container)"/>
+        </g>
+        <text x="100" y="42" fill="var(--md-sys-color-on-surface)" font-size="11" font-weight="700">Слушает SoundLyricsRPC</text>
+        <text x="100" y="57" fill="var(--md-sys-color-on-surface-variant)" font-size="10">Track Title — Artist</text>
+        <rect x="100" y="67" width="140" height="4" rx="2" fill="var(--md-sys-color-outline-variant)"/>
+        <rect x="100" y="67" width="76" height="4" rx="2" fill="var(--md-sys-color-primary)"/>
+        <rect x="100" y="84" width="124" height="22" rx="7" fill="var(--md-sys-color-surface-container-highest)"/>
+        <text x="162" y="98.5" text-anchor="middle" fill="var(--md-sys-color-on-surface)" font-size="9" font-weight="600">Слушать на SoundCloud</text>
+        <rect x="232" y="84" width="76" height="22" rx="7" fill="var(--md-sys-color-surface-container-highest)"/>
+        <text x="270" y="98.5" text-anchor="middle" fill="var(--md-sys-color-on-surface)" font-size="9" font-weight="600">SoundLyrics</text>
+        <circle cx="314" cy="34" r="10" fill="#16A34A"/>
+        <path d="M309.5 34l3 3 6-6" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`
+    }
+  ];
+
+  function renderDiscordTutorialStep() {
+    if (!els.discordTutOverlay) return;
+    const total = DISCORD_TUTORIAL_STEPS.length;
+    const stepIdx = Math.max(0, Math.min(total - 1, state.discordTutorialStep || 0));
+    const step = DISCORD_TUTORIAL_STEPS[stepIdx];
+    if (els.discordTutIllus) els.discordTutIllus.innerHTML = step.svg;
+    if (els.discordTutTitle) els.discordTutTitle.textContent = step.title;
+    if (els.discordTutDesc) els.discordTutDesc.textContent = step.desc;
+    if (els.discordTutCounter) els.discordTutCounter.textContent = `Шаг ${stepIdx + 1} из ${total}`;
+    if (els.discordTutPrev) els.discordTutPrev.disabled = stepIdx === 0;
+    if (els.discordTutNext) {
+      els.discordTutNext.textContent = stepIdx === total - 1 ? 'Готово · Подключить' : 'Далее →';
+    }
+    if (els.discordTutStepper) {
+      const pills = els.discordTutStepper.querySelectorAll('.discord-tut-pill');
+      pills.forEach((pill, i) => {
+        pill.classList.toggle('is-active', i === stepIdx);
+        pill.classList.toggle('is-done', i < stepIdx);
+      });
+    }
+  }
+
+  function openDiscordTutorial(startStep = 0) {
+    state.discordTutorialStep = startStep;
+    state.discordTutorialOpen = true;
+    state.discordTutorialSeen = true;
+    if (isExtensionContextValid() && chrome.storage?.local) {
+      chrome.storage.local.set({ scLyricsDiscordTutorialSeen: true });
+    }
+    renderDiscordTutorialStep();
+    els.discordTutOverlay?.classList.add('is-open');
+  }
+
+  function closeDiscordTutorial(tryConnect = false) {
+    if (!state.discordTutorialOpen) return;
+    state.discordTutorialOpen = false;
+    els.discordTutOverlay?.classList.remove('is-open');
+    if (tryConnect && state.discordEnabled) {
+      connectAndSyncDiscordRpc(true, true);
+    }
+  }
+
+  function openSearchTutorial() {
+    state.searchTutorialOpen = true;
+    state.searchTutorialSeen = true;
+    if (isExtensionContextValid() && chrome.storage?.local) {
+      chrome.storage.local.set({ scLyricsSearchTutorialSeen: true });
+    }
+    els.searchTutOverlay?.classList.add('is-open');
+  }
+
+  function closeSearchTutorial() {
+    if (!state.searchTutorialOpen) return;
+    state.searchTutorialOpen = false;
+    els.searchTutOverlay?.classList.remove('is-open');
+    if (state.searchOpen) {
+      els.searchInput?.focus();
+    }
+  }
+
+  function checkForExtensionUpdate(force = false) {
+    if (updateCheckInFlight || !isExtensionContextValid() || !chrome.runtime?.sendMessage) return;
+    updateCheckInFlight = true;
+    try {
+      chrome.runtime.sendMessage({ type: 'CHECK_UPDATE', payload: { force } }, (res) => {
+        updateCheckInFlight = false;
+        if (!isExtensionContextValid() || chrome.runtime.lastError || !res) {
+          state.lastUpdateInfo = { ok: false, hasUpdate: false };
+          renderLastUpdateUI();
+          return;
+        }
+        state.lastUpdateInfo = res;
+        renderLastUpdateUI();
+        if (!res.ok || !res.hasUpdate) return;
+        if (!state.isOpen) return;
+        if (!force && res.remoteVersion && res.remoteVersion === dismissedUpdateVersion) return;
+        showUpdateBanner(res);
+      });
+    } catch {
+      updateCheckInFlight = false;
+    }
   }
 
   function inferAutoTargetLangForCurrentLyrics() {
@@ -2522,7 +3113,7 @@ function getModalStyles() {
 
       .lyrics-search-bar {
         display: none;
-        padding: 12px 24px;
+        padding: 14px 20px 12px;
         background: var(--md-sys-color-surface-container-low);
         border-bottom: 1px solid var(--md-sys-color-outline-variant);
         gap: 10px;
@@ -2534,56 +3125,133 @@ function getModalStyles() {
         display: flex;
       }
 
-      .search-alt-section {
+      .search-input-row {
         display: flex;
-        flex-direction: column;
+        align-items: center;
         gap: 8px;
       }
 
-      .search-alt-trigger {
-        width: 100%;
+      .md3-search-field {
+        flex: 1;
+        min-width: 0;
+        height: 44px;
+        padding: 0 6px 0 14px;
+        border-radius: 28px;
+        border: 1px solid transparent;
+        background: var(--md-sys-color-surface-container-high);
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-        height: 36px;
-        padding: 0 14px;
-        border-radius: 12px;
-        border: 1px solid var(--md-sys-color-outline-variant);
-        background: var(--md-sys-color-surface-container);
-        color: var(--md-sys-color-on-surface);
-        font-size: 13px;
-        font-weight: 500;
-        cursor: pointer;
-        transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+        gap: 8px;
+        transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
       }
 
-      .search-alt-trigger:hover {
-        background: var(--md-sys-color-surface-container-high);
-        border-color: var(--md-sys-color-outline);
+      .md3-search-field:focus-within {
+        background: var(--md-sys-color-surface-container-highest);
+        border-color: var(--md-sys-color-primary);
+        box-shadow: 0 0 0 1px rgba(208, 188, 255, 0.25);
       }
 
-      .search-alt-trigger.is-active {
-        background: var(--md-sys-color-secondary-container);
-        color: var(--md-sys-color-on-secondary-container);
-        border-color: transparent;
-      }
-
-      .search-alt-trigger-left {
+      .md3-search-leading {
+        width: 18px;
+        height: 18px;
+        flex-shrink: 0;
+        color: var(--md-sys-color-on-surface-variant);
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        justify-content: center;
       }
 
-      .search-alt-trigger-left svg {
-        width: 17px;
-        height: 17px;
+      .md3-search-leading svg {
+        width: 18px;
+        height: 18px;
         fill: currentColor;
       }
 
-      .search-alt-trigger-hint {
-        font-size: 11px;
-        opacity: 0.72;
+      .md3-input {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-on-surface);
+        font-size: 14px;
+        outline: none;
+      }
+
+      .md3-input::placeholder {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.78;
+      }
+
+      .md3-search-icon-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .md3-search-icon-btn:hover {
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .md3-search-clear-btn {
+        display: none;
+      }
+
+      .md3-search-clear-btn.is-visible {
+        display: inline-flex;
+      }
+
+      .md3-search-help-btn {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .md3-search-help-btn:hover {
+        filter: brightness(1.08);
+        background: var(--md-sys-color-secondary-container);
+      }
+
+      .md3-filled-btn {
+        height: 44px;
+        padding: 0 20px;
+        border-radius: 28px;
+        border: none;
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: filter 140ms ease, transform 100ms ease;
+      }
+
+      .md3-filled-btn:hover {
+        filter: brightness(1.06);
+      }
+
+      .md3-filled-btn:active {
+        transform: scale(0.98);
+      }
+
+      .search-toolbar-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
       }
 
       .search-source-row {
@@ -2594,86 +3262,383 @@ function getModalStyles() {
       }
 
       .search-source-chip {
-        height: 26px;
-        padding: 0 11px;
-        border-radius: 9999px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 8px;
         border: 1px solid var(--md-sys-color-outline-variant);
-        background: var(--md-sys-color-surface-container);
+        background: transparent;
         color: var(--md-sys-color-on-surface-variant);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
         transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
       }
 
       .search-source-chip:hover {
         background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
       }
 
       .search-source-chip.is-active {
         background: var(--md-sys-color-secondary-container);
         color: var(--md-sys-color-on-secondary-container);
         border-color: transparent;
+        font-weight: 600;
       }
 
-      .search-input-row {
+      .search-alt-section {
         display: flex;
+        flex-direction: column;
         gap: 8px;
       }
 
-      .md3-input {
-        flex: 1;
-        height: 40px;
-        padding: 0 16px;
-        border-radius: 9999px;
-        border: 1px solid var(--md-sys-color-outline-variant);
-        background: var(--md-sys-color-surface-container-highest);
-        color: var(--md-sys-color-on-surface);
-        font-size: 14px;
-        outline: none;
-      }
-
-      .md3-input:focus {
-        border-color: var(--md-sys-color-primary);
-      }
-
-      .md3-filled-btn {
-        height: 40px;
-        padding: 0 20px;
-        border-radius: 9999px;
+      .search-alt-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 8px;
         border: none;
-        background: var(--md-sys-color-primary);
-        color: var(--md-sys-color-on-primary);
-        font-size: 14px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        font-size: 12px;
         font-weight: 500;
         cursor: pointer;
+        transition: background-color 160ms ease, color 160ms ease;
+      }
+
+      .search-alt-trigger:hover {
+        background: var(--md-sys-color-surface-container-highest);
+      }
+
+      .search-alt-trigger.is-active {
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .search-alt-trigger-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .search-alt-trigger-left svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+      }
+
+      .search-alt-trigger-hint {
+        font-size: 11px;
+        opacity: 0.72;
       }
 
       .search-results-list {
-        max-height: 180px;
+        max-height: 210px;
         overflow-y: auto;
         overscroll-behavior: contain;
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 6px;
+        padding-right: 2px;
       }
 
       .search-result-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 8px 12px;
-        border-radius: 12px;
-        border: none;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: 16px;
+        border: 1px solid transparent;
         background: var(--md-sys-color-surface-container);
         color: var(--md-sys-color-on-surface);
         cursor: pointer;
         text-align: left;
-        font-size: 13px;
+        transition: background-color 150ms ease, border-color 150ms ease, transform 100ms ease;
       }
 
       .search-result-item:hover {
         background: var(--md-sys-color-surface-container-high);
+        border-color: var(--md-sys-color-outline-variant);
+      }
+
+      .search-result-item:active {
+        transform: scale(0.995);
+      }
+
+      .search-result-main {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .search-result-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .search-result-sub {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .search-result-meta {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .search-type-pill {
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 9999px;
+        font-size: 11px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .search-type-pill.is-karaoke {
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .search-type-pill.is-synced {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+      }
+
+      .search-type-pill.is-plain {
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .search-tut-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 65;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(12, 10, 18, 0.72);
+        backdrop-filter: blur(8px);
+      }
+
+      .search-tut-overlay.is-open {
+        display: flex;
+      }
+
+      .search-tut-card {
+        width: 100%;
+        max-width: 540px;
+        max-height: 92%;
+        overflow-y: auto;
+        border-radius: 28px;
+        padding: 24px;
+        background: var(--md-sys-color-surface-container-high);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .search-tut-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .search-tut-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .search-tut-heading {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+      }
+
+      .search-tut-sub {
+        margin: 0;
+        font-size: 12.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .search-tut-sec-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface-variant);
+        margin-bottom: 8px;
+      }
+
+      .search-tut-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+
+      .search-tut-tile {
+        padding: 12px;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .search-tut-tile.is-karaoke {
+        background: linear-gradient(155deg, rgba(103, 80, 164, 0.24), var(--md-sys-color-surface-container));
+      }
+
+      .search-tut-preview {
+        height: 44px;
+        border-radius: 12px;
+        background: var(--md-sys-color-surface-container-low);
+        padding: 8px 10px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        font-size: 11px;
+        line-height: 1.25;
+      }
+
+      .search-tut-karaoke-line {
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      .search-tut-karaoke-line .is-lit {
+        color: var(--md-sys-color-primary);
+      }
+
+      .search-tut-karaoke-line .is-dim {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.55;
+      }
+
+      .search-tut-sync-active {
+        color: var(--md-sys-color-on-surface);
+        font-weight: 600;
+      }
+
+      .search-tut-sync-dim {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.48;
+      }
+
+      .search-tut-plain-line {
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+      }
+
+      .search-tut-tile-desc {
+        font-size: 11.5px;
+        line-height: 1.35;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .search-tut-tile-desc strong {
+        display: block;
+        color: var(--md-sys-color-on-surface);
+        font-weight: 600;
+        margin-bottom: 1px;
+      }
+
+      .search-tut-tips {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .search-tut-tip {
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container);
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .search-tut-tip strong {
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .search-tut-bullet {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+        background: rgba(168, 218, 181, 0.16);
+        color: #a8dab5;
+      }
+
+      .search-tut-bullet.is-bad {
+        background: rgba(242, 184, 181, 0.16);
+        color: #f2b8b5;
+      }
+
+      .search-tut-chips {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-top: 8px;
+      }
+
+      .search-tut-ex-chip {
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface);
+        font-size: 11.5px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .search-tut-ex-chip.is-bad {
+        background: rgba(242, 184, 181, 0.12);
+        color: #f2b8b5;
+        text-decoration: line-through;
+      }
+
+      .search-tut-footer {
+        display: flex;
+        justify-content: flex-end;
+        padding-top: 2px;
       }
 
       .alternatives-panel {
@@ -3521,6 +4486,164 @@ function getModalStyles() {
         color: var(--md-sys-color-on-surface);
       }
 
+      .discord-toast {
+        position: absolute;
+        top: 14px;
+        right: 18px;
+        z-index: 60;
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        padding: 7px 11px 7px 9px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+        font-size: 12px;
+        font-weight: 500;
+        max-width: calc(100% - 36px);
+        opacity: 0;
+        transform: translateY(-10px) scale(0.97);
+        pointer-events: none;
+        transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1),
+                    transform 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .discord-toast.is-visible {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+
+      .discord-toast-icon {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        color: #FFFFFF;
+      }
+
+      .discord-toast-icon.is-ok {
+        background: #16A34A;
+      }
+
+      .discord-toast-icon.is-err {
+        background: #DC2626;
+      }
+
+      .discord-toast-icon svg {
+        width: 13px;
+        height: 13px;
+        fill: currentColor;
+      }
+
+      .discord-toast-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .discord-toast-retry {
+        border: none;
+        border-radius: 9999px;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-size: 11px;
+        font-weight: 600;
+        padding: 4px 10px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .discord-toast-retry:hover {
+        filter: brightness(1.08);
+      }
+
+      .discord-toast-close {
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant);
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        font-size: 12px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+      }
+
+      .discord-toast-close:hover {
+        background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .discord-status-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .discord-status-badge {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--md-sys-color-on-surface-variant);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .discord-status-badge.is-ok {
+        color: #4ADE80;
+      }
+
+      .discord-status-badge.is-err {
+        color: #F87171;
+      }
+
+      .discord-input {
+        width: 100%;
+        box-sizing: border-box;
+        height: 30px;
+        border-radius: 10px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container);
+        color: var(--md-sys-color-on-surface);
+        padding: 0 10px;
+        font-size: 12px;
+        outline: none;
+      }
+
+      .discord-input:focus {
+        border-color: var(--md-sys-color-primary);
+      }
+
+      .discord-extid-row {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .discord-extid-code {
+        font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+        font-size: 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        opacity: 0.85;
+      }
+
       .bp-vol-track {
         width: 100%;
         height: 4px;
@@ -3582,7 +4705,8 @@ function getModalStyles() {
         position: absolute;
         right: 24px;
         bottom: calc(100% + 10px);
-        width: 300px;
+        width: 320px;
+        font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
         max-height: min(440px, 65vh);
         overflow-y: auto;
         overscroll-behavior: contain;
@@ -3599,6 +4723,175 @@ function getModalStyles() {
         pointer-events: none;
         transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1),
                     transform 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .settings-popover button,
+      .settings-popover input,
+      .settings-popover a {
+        font-family: inherit;
+      }
+
+      .discord-tut-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 75;
+        background: rgba(12, 11, 16, 0.68);
+        backdrop-filter: blur(5px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .discord-tut-overlay.is-open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .discord-tut-card {
+        width: min(480px, 92vw);
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        border-radius: 24px;
+        box-shadow: var(--md-shadow);
+        padding: 20px 22px 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        transform: scale(0.95) translateY(8px);
+        transition: transform 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .discord-tut-overlay.is-open .discord-tut-card {
+        transform: scale(1) translateY(0);
+      }
+
+      .discord-tut-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .discord-tut-heading {
+        font-size: 15px;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .discord-tut-stepper {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .discord-tut-pill {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container);
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+
+      .discord-tut-pill.is-done {
+        background: color-mix(in srgb, var(--md-sys-color-primary) 22%, transparent);
+        color: var(--md-sys-color-primary);
+        border-color: transparent;
+      }
+
+      .discord-tut-pill.is-active {
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        border-color: transparent;
+      }
+
+      .discord-tut-arrow {
+        font-size: 12px;
+        color: var(--md-sys-color-outline);
+        user-select: none;
+      }
+
+      .discord-tut-illus {
+        width: 100%;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container-low);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        padding: 8px;
+        box-sizing: border-box;
+      }
+
+      .discord-tut-illus svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .discord-tut-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+        margin: 0;
+      }
+
+      .discord-tut-desc {
+        font-size: 12.5px;
+        line-height: 1.5;
+        color: var(--md-sys-color-on-surface-variant);
+        margin: 0;
+      }
+
+      .discord-tut-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 4px;
+      }
+
+      .discord-tut-counter {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .discord-tut-btns {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .discord-tut-btn {
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 9999px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container);
+        color: var(--md-sys-color-on-surface);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .discord-tut-btn:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .discord-tut-btn.is-primary {
+        border-color: transparent;
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
       }
 
       .settings-popover.is-open {
@@ -3951,30 +5244,34 @@ function getModalStyles() {
                 </div>
 
                 <div class="lyrics-search-bar" id="lyrics-search-bar">
-                  <div class="search-alt-section" id="search-alt-section">
-                    <button class="search-alt-trigger" id="alt-lyrics-btn" type="button" title="Подобрать другой вариант текста в LRCLIB">
+                  <div class="search-input-row">
+                    <div class="md3-search-field">
+                      <span class="md3-search-leading" aria-hidden="true">${ICON_SEARCH}</span>
+                      <input type="text" class="md3-input" id="search-input" placeholder="Название трека или «Исполнитель — Название»..." />
+                      <button type="button" class="md3-search-icon-btn md3-search-clear-btn" id="search-clear-btn" title="Очистить поиск">✕</button>
+                      <button type="button" class="md3-search-icon-btn md3-search-help-btn" id="search-help-btn" title="Как искать текст и что значат теги">?</button>
+                    </div>
+                    <button class="md3-filled-btn" id="search-submit-btn">Найти</button>
+                  </div>
+                  <div class="search-toolbar-row">
+                    <div class="search-source-row" id="search-source-row" role="group" aria-label="Источник поиска">
+                      <button type="button" class="search-source-chip is-active" data-src="all" id="search-src-all">Все</button>
+                      <button type="button" class="search-source-chip" data-src="lrclib" id="search-src-lrclib">LRCLIB</button>
+                      <button type="button" class="search-source-chip" data-src="liriqo" id="search-src-liriqo">LiriQo (11)</button>
+                    </div>
+                    <button class="search-alt-trigger" id="alt-lyrics-btn" type="button" title="Подобрать другой вариант текста для этого трека">
                       <span class="search-alt-trigger-left">
                         ${ICON_ALT}
-                        <span>Подобрать другой текст</span>
+                        <span>Другой вариант</span>
                       </span>
-                      <span class="search-alt-trigger-hint">LRCLIB + LiriQo</span>
                     </button>
-                    <div class="alternatives-panel" id="alternatives-panel">
-                      <div class="alt-header">
-                        <span class="alt-title" id="alt-title">Другие варианты текста</span>
-                        <button class="alt-close-btn" id="alt-close-btn" title="Свернуть список">&times;</button>
-                      </div>
-                      <div class="alt-list" id="alt-list"></div>
+                  </div>
+                  <div class="alternatives-panel" id="alternatives-panel">
+                    <div class="alt-header">
+                      <span class="alt-title" id="alt-title">Другие варианты текста</span>
+                      <button class="alt-close-btn" id="alt-close-btn" title="Свернуть список">&times;</button>
                     </div>
-                  </div>
-                  <div class="search-source-row" id="search-source-row" role="group" aria-label="Источник поиска">
-                    <button type="button" class="search-source-chip is-active" data-src="all" id="search-src-all">Все (LRCLIB + LiriQo)</button>
-                    <button type="button" class="search-source-chip" data-src="lrclib" id="search-src-lrclib">LRCLIB</button>
-                    <button type="button" class="search-source-chip" data-src="liriqo" id="search-src-liriqo">LiriQo (11 провайдеров)</button>
-                  </div>
-                  <div class="search-input-row">
-                    <input type="text" class="md3-input" id="search-input" placeholder="Название песни..." />
-                    <button class="md3-filled-btn" id="search-submit-btn">Найти</button>
+                    <div class="alt-list" id="alt-list"></div>
                   </div>
                   <div class="search-results-list" id="search-results-list"></div>
                 </div>
@@ -4124,6 +5421,61 @@ function getModalStyles() {
                 </div>
 
                 <div class="settings-divider"></div>
+                <div class="settings-section-title">Discord Rich Presence</div>
+                <button class="settings-row" id="setting-discord-enable-row" type="button" role="menuitemcheckbox">
+                  <div class="settings-row-text">
+                    <span class="settings-row-title">DiscordRich</span>
+                    <span class="settings-row-sub">Показывать текущий трек в профиле Discord</span>
+                  </div>
+                  <span class="md3-switch" id="setting-discord-enable-switch"></span>
+                </button>
+                <div class="settings-subpanel" id="setting-discord-suboptions">
+                  <div class="discord-status-row">
+                    <span class="discord-status-badge" id="setting-discord-status-badge">Выключено</span>
+                    <button type="button" class="ac-mini-btn" id="setting-discord-retry-btn" style="display:none;">Обновить</button>
+                  </div>
+                  <div class="settings-sub-block">
+                    <span class="settings-sub-label">Discord Client ID</span>
+                    <input type="text" class="discord-input" id="setting-discord-clientid" placeholder="1573300461900144702" autocomplete="off" spellcheck="false" />
+                  </div>
+                  <div class="discord-extid-row">
+                    <span>ID: <span class="discord-extid-code" id="setting-discord-extid"></span></span>
+                    <div style="display:flex;gap:4px;">
+                      <button type="button" class="ac-mini-btn" id="setting-discord-tutorial-btn">Инструкция</button>
+                      <button type="button" class="ac-mini-btn" id="setting-discord-copy-extid">Копировать ID</button>
+                    </div>
+                  </div>
+                  <button class="settings-row" id="setting-discord-listen-row" type="button" role="menuitemcheckbox" style="padding: 6px 0;">
+                    <div class="settings-row-text">
+                      <span class="settings-row-title">Кнопка «Слушать на SoundCloud»</span>
+                      <span class="settings-row-sub">Ссылка на текущий трек SoundCloud</span>
+                    </div>
+                    <span class="md3-switch is-on" id="setting-discord-listen-switch"></span>
+                  </button>
+                  <button class="settings-row" id="setting-discord-project-row" type="button" role="menuitemcheckbox" style="padding: 6px 0;">
+                    <div class="settings-row-text">
+                      <span class="settings-row-title">Кнопка «SoundLyrics»</span>
+                      <span class="settings-row-sub">Ссылка на проект на GitHub</span>
+                    </div>
+                    <span class="md3-switch is-on" id="setting-discord-project-switch"></span>
+                  </button>
+                  <button class="settings-row" id="setting-discord-time-row" type="button" role="menuitemcheckbox" style="padding: 6px 0;">
+                    <div class="settings-row-text">
+                      <span class="settings-row-title">Таймер трека</span>
+                      <span class="settings-row-sub">Прогресс воспроизведения в статусе</span>
+                    </div>
+                    <span class="md3-switch is-on" id="setting-discord-time-switch"></span>
+                  </button>
+                  <button class="settings-row" id="setting-discord-lyric-row" type="button" role="menuitemcheckbox" style="padding: 6px 0;">
+                    <div class="settings-row-text">
+                      <span class="settings-row-title">Текущая строка песни</span>
+                      <span class="settings-row-sub">Показывать строку текста под исполнителем</span>
+                    </div>
+                    <span class="md3-switch" id="setting-discord-lyric-switch"></span>
+                  </button>
+                </div>
+
+                <div class="settings-divider"></div>
                 <div class="settings-section-title">Разработчик</div>
                 <button class="settings-row is-subitem" id="setting-dev-diag-row" type="button" role="menuitemcheckbox">
                   <div class="settings-row-text">
@@ -4134,6 +5486,16 @@ function getModalStyles() {
                 </button>
 
                 <div class="settings-divider"></div>
+                <div class="settings-section-title">Обновления</div>
+                <div class="settings-inline-block">
+                  <div class="discord-status-row">
+                    <div class="settings-row-text">
+                      <span class="settings-row-title">Последнее обновление</span>
+                      <span class="settings-row-sub" id="setting-last-update-sub">Версия 1.0.1</span>
+                    </div>
+                    <button type="button" class="ac-mini-btn" id="setting-last-update-action">Проверить</button>
+                  </div>
+                </div>
                 <a class="settings-link-row" href="https://github.com/Crone720/SoundLyrics" target="_blank" rel="noopener noreferrer" role="menuitem">
                   <div class="settings-row-text">
                     <span class="settings-row-title">GitHub</span>
@@ -4150,6 +5512,111 @@ function getModalStyles() {
                 </a>
               </div>
             </footer>
+            <div class="discord-toast" id="discord-status-toast" role="status" aria-live="polite">
+              <span class="discord-toast-icon" id="discord-toast-icon"></span>
+              <span class="discord-toast-text" id="discord-toast-text"></span>
+              <button type="button" class="discord-toast-retry" id="discord-toast-retry-btn" style="display:none;">Обновить</button>
+              <button type="button" class="discord-toast-close" id="discord-toast-close-btn" title="Закрыть">✕</button>
+            </div>
+            <div class="discord-tut-overlay" id="discord-tut-overlay" role="dialog" aria-modal="true" aria-label="Инструкция по настройке Discord Rich Presence">
+              <div class="discord-tut-card">
+                <div class="discord-tut-header">
+                  <h3 class="discord-tut-heading">Настройка Discord Rich Presence</h3>
+                  <button type="button" class="alt-close-btn" id="discord-tut-close" title="Закрыть">✕</button>
+                </div>
+                <div class="discord-tut-stepper" id="discord-tut-stepper">
+                  <button type="button" class="discord-tut-pill is-active" data-step="0">1</button>
+                  <span class="discord-tut-arrow">→</span>
+                  <button type="button" class="discord-tut-pill" data-step="1">2</button>
+                  <span class="discord-tut-arrow">→</span>
+                  <button type="button" class="discord-tut-pill" data-step="2">3</button>
+                  <span class="discord-tut-arrow">→</span>
+                  <button type="button" class="discord-tut-pill" data-step="3">4</button>
+                </div>
+                <div class="discord-tut-illus" id="discord-tut-illus"></div>
+                <h4 class="discord-tut-title" id="discord-tut-title"></h4>
+                <p class="discord-tut-desc" id="discord-tut-desc"></p>
+                <div class="discord-tut-footer">
+                  <span class="discord-tut-counter" id="discord-tut-counter">Шаг 1 из 4</span>
+                  <div class="discord-tut-btns">
+                    <button type="button" class="discord-tut-btn" id="discord-tut-prev">Назад</button>
+                    <button type="button" class="discord-tut-btn is-primary" id="discord-tut-next">Далее →</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="search-tut-overlay" id="search-tut-overlay" role="dialog" aria-modal="true" aria-label="Гайд по поиску текстов">
+              <div class="search-tut-card">
+                <div class="search-tut-header">
+                  <div class="search-tut-title-wrap">
+                    <h3 class="search-tut-heading">Поиск текстов</h3>
+                    <p class="search-tut-sub">Быстрая шпаргалка по тегам и запросам</p>
+                  </div>
+                  <button type="button" class="alt-close-btn" id="search-tut-close" title="Закрыть">✕</button>
+                </div>
+
+                <div>
+                  <div class="search-tut-sec-label">Чем отличаются форматы</div>
+                  <div class="search-tut-grid">
+                    <div class="search-tut-tile is-karaoke">
+                      <div><span class="search-type-pill is-karaoke">Karaoke</span></div>
+                      <div class="search-tut-preview">
+                        <div class="search-tut-karaoke-line"><span class="is-lit">Пой по</span> <span class="is-dim">словам</span></div>
+                      </div>
+                      <div class="search-tut-tile-desc"><strong>Пословное</strong>Подсветка бежит по каждому слову</div>
+                    </div>
+                    <div class="search-tut-tile">
+                      <div><span class="search-type-pill is-synced">Synced</span></div>
+                      <div class="search-tut-preview">
+                        <div class="search-tut-sync-active">● Текущая строка</div>
+                        <div class="search-tut-sync-dim">Следующая строка</div>
+                      </div>
+                      <div class="search-tut-tile-desc"><strong>По строкам</strong>Скролл и перемотка по клику</div>
+                    </div>
+                    <div class="search-tut-tile">
+                      <div><span class="search-type-pill is-plain">Plain</span></div>
+                      <div class="search-tut-preview">
+                        <div class="search-tut-plain-line">Обычный текст</div>
+                        <div class="search-tut-plain-line">без таймингов</div>
+                      </div>
+                      <div class="search-tut-tile-desc"><strong>Статичный</strong>Просто слова песни списком</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div class="search-tut-sec-label">Как искать правильно</div>
+                  <div class="search-tut-tips">
+                    <div class="search-tut-tip">
+                      <span class="search-tut-bullet">✓</span>
+                      <div>
+                        <strong>Название или «Автор — Название»</strong><br />
+                        Убирайте лишние теги вроде <em>(feat.)</em>, <em>[remix]</em> и <em>slowed</em>.
+                        <div class="search-tut-chips">
+                          <span class="search-tut-ex-chip">ток</span>
+                          <span class="search-tut-ex-chip">zhanulka ток</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="search-tut-tip">
+                      <span class="search-tut-bullet is-bad">✕</span>
+                      <div>
+                        <strong>Не вводите строчки из песни</strong><br />
+                        Базы LRCLIB и LiriQo ищут только по названию трека и имени исполнителя.
+                        <div class="search-tut-chips">
+                          <span class="search-tut-ex-chip is-bad">слова из припева</span>
+                          <span class="search-tut-ex-chip is-bad">название (slowed + reverb)</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="search-tut-footer">
+                  <button type="button" class="md3-filled-btn" id="search-tut-done">Понятно</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -4193,8 +5660,13 @@ function getModalStyles() {
       searchSrcLrclib: shadowRoot.getElementById('search-src-lrclib'),
       searchSrcLiriqo: shadowRoot.getElementById('search-src-liriqo'),
       searchInput: shadowRoot.getElementById('search-input'),
+      searchClearBtn: shadowRoot.getElementById('search-clear-btn'),
+      searchHelpBtn: shadowRoot.getElementById('search-help-btn'),
       searchSubmitBtn: shadowRoot.getElementById('search-submit-btn'),
       searchResults: shadowRoot.getElementById('search-results-list'),
+      searchTutOverlay: shadowRoot.getElementById('search-tut-overlay'),
+      searchTutClose: shadowRoot.getElementById('search-tut-close'),
+      searchTutDone: shadowRoot.getElementById('search-tut-done'),
       lyricsScroll: shadowRoot.getElementById('lyrics-scroll'),
       bpArt: shadowRoot.getElementById('bp-art'),
       bpTitle: shadowRoot.getElementById('bp-title'),
@@ -4219,6 +5691,21 @@ function getModalStyles() {
       updateBannerText: shadowRoot.getElementById('update-banner-text'),
       updateOpenBtn: shadowRoot.getElementById('update-open-btn'),
       updateCloseBtn: shadowRoot.getElementById('update-close-btn'),
+      discordToast: shadowRoot.getElementById('discord-status-toast'),
+      discordToastIcon: shadowRoot.getElementById('discord-toast-icon'),
+      discordToastText: shadowRoot.getElementById('discord-toast-text'),
+      discordToastRetryBtn: shadowRoot.getElementById('discord-toast-retry-btn'),
+      discordToastCloseBtn: shadowRoot.getElementById('discord-toast-close-btn'),
+      discordTutOverlay: shadowRoot.getElementById('discord-tut-overlay'),
+      discordTutClose: shadowRoot.getElementById('discord-tut-close'),
+      discordTutStepper: shadowRoot.getElementById('discord-tut-stepper'),
+      discordTutIllus: shadowRoot.getElementById('discord-tut-illus'),
+      discordTutTitle: shadowRoot.getElementById('discord-tut-title'),
+      discordTutDesc: shadowRoot.getElementById('discord-tut-desc'),
+      discordTutCounter: shadowRoot.getElementById('discord-tut-counter'),
+      discordTutPrev: shadowRoot.getElementById('discord-tut-prev'),
+      discordTutNext: shadowRoot.getElementById('discord-tut-next'),
+      settingDiscordTutorialBtn: shadowRoot.getElementById('setting-discord-tutorial-btn'),
       settingsBtn: shadowRoot.getElementById('settings-btn'),
       settingsMenu: shadowRoot.getElementById('settings-menu'),
       settingAutocorrectRow: shadowRoot.getElementById('setting-autocorrect-row'),
@@ -4244,8 +5731,26 @@ function getModalStyles() {
       settingTransLangEn: shadowRoot.getElementById('setting-trans-lang-en'),
       settingTransModeUnder: shadowRoot.getElementById('setting-trans-mode-under'),
       settingTransModeFull: shadowRoot.getElementById('setting-trans-mode-full'),
+      settingDiscordEnableRow: shadowRoot.getElementById('setting-discord-enable-row'),
+      settingDiscordEnableSwitch: shadowRoot.getElementById('setting-discord-enable-switch'),
+      settingDiscordSuboptions: shadowRoot.getElementById('setting-discord-suboptions'),
+      settingDiscordStatusBadge: shadowRoot.getElementById('setting-discord-status-badge'),
+      settingDiscordRetryBtn: shadowRoot.getElementById('setting-discord-retry-btn'),
+      settingDiscordClientId: shadowRoot.getElementById('setting-discord-clientid'),
+      settingDiscordExtId: shadowRoot.getElementById('setting-discord-extid'),
+      settingDiscordCopyExtId: shadowRoot.getElementById('setting-discord-copy-extid'),
+      settingDiscordListenRow: shadowRoot.getElementById('setting-discord-listen-row'),
+      settingDiscordListenSwitch: shadowRoot.getElementById('setting-discord-listen-switch'),
+      settingDiscordProjectRow: shadowRoot.getElementById('setting-discord-project-row'),
+      settingDiscordProjectSwitch: shadowRoot.getElementById('setting-discord-project-switch'),
+      settingDiscordTimeRow: shadowRoot.getElementById('setting-discord-time-row'),
+      settingDiscordTimeSwitch: shadowRoot.getElementById('setting-discord-time-switch'),
+      settingDiscordLyricRow: shadowRoot.getElementById('setting-discord-lyric-row'),
+      settingDiscordLyricSwitch: shadowRoot.getElementById('setting-discord-lyric-switch'),
       settingDevDiagRow: shadowRoot.getElementById('setting-dev-diag-row'),
       settingDevDiagSwitch: shadowRoot.getElementById('setting-dev-diag-switch'),
+      settingLastUpdateSub: shadowRoot.getElementById('setting-last-update-sub'),
+      settingLastUpdateAction: shadowRoot.getElementById('setting-last-update-action'),
       themeBtn: shadowRoot.getElementById('theme-btn'),
       closeBtn: shadowRoot.getElementById('close-btn')
     };
@@ -4307,11 +5812,25 @@ function getModalStyles() {
       els.settingTransLangEn?.classList.toggle('is-active', state.translationLang === 'en');
       els.settingTransModeUnder?.classList.toggle('is-active', state.translationMode === 'under');
       els.settingTransModeFull?.classList.toggle('is-active', state.translationMode === 'full');
+      els.settingDiscordEnableSwitch?.classList.toggle('is-on', Boolean(state.discordEnabled));
+      els.settingDiscordSuboptions?.classList.toggle('is-open', Boolean(state.discordEnabled));
+      els.settingDiscordListenSwitch?.classList.toggle('is-on', Boolean(state.discordShowListenBtn));
+      els.settingDiscordProjectSwitch?.classList.toggle('is-on', Boolean(state.discordShowProjectBtn));
+      els.settingDiscordTimeSwitch?.classList.toggle('is-on', Boolean(state.discordShowTimestamps));
+      els.settingDiscordLyricSwitch?.classList.toggle('is-on', Boolean(state.discordShowLyricLine));
+      if (els.settingDiscordClientId && els.settingDiscordClientId.value !== (state.discordClientId || '')) {
+        els.settingDiscordClientId.value = state.discordClientId || '';
+      }
+      if (els.settingDiscordExtId && chrome.runtime?.id) {
+        els.settingDiscordExtId.textContent = chrome.runtime.id;
+      }
       els.settingDevDiagSwitch?.classList.toggle('is-on', Boolean(state.devDiagnosticsEnabled));
       applyFocusModeUI();
       applyFontSizeUI();
       renderTranslateButtonUI();
       updateActionsMenuUI();
+      renderDiscordSettingsUI();
+      renderLastUpdateUI();
     };
 
     const updateSearchSourceChipsUI = () => {
@@ -4413,6 +5932,29 @@ function getModalStyles() {
       updateSettingsSwitchesUI();
     };
 
+    const toggleDiscordEnabled = () => {
+      state.discordEnabled = !state.discordEnabled;
+      chrome.storage?.local?.set({ scLyricsDiscordEnabled: state.discordEnabled });
+      updateSettingsSwitchesUI();
+      if (state.discordEnabled) {
+        if (!state.discordTutorialSeen) {
+          openDiscordTutorial(0);
+        }
+        connectAndSyncDiscordRpc(true, true);
+      } else {
+        disconnectDiscordRpc();
+      }
+    };
+
+    const toggleDiscordSubOption = (key, storageKey) => {
+      state[key] = !state[key];
+      chrome.storage?.local?.set({ [storageKey]: state[key] });
+      updateSettingsSwitchesUI();
+      if (state.discordEnabled && state.discordConnected) {
+        syncDiscordActivityIfNeeded(true);
+      }
+    };
+
     const toggleUseLiriQo = () => {
       state.useLiriQoFallback = !state.useLiriQoFallback;
       chrome.storage?.local?.set({ scLyricsUseLiriQo: state.useLiriQoFallback });
@@ -4468,6 +6010,12 @@ function getModalStyles() {
       }
     };
 
+    const updateSearchClearBtn = () => {
+      const hasVal = Boolean(els.searchInput?.value);
+      els.searchClearBtn?.classList.toggle('is-visible', hasVal);
+    };
+    els._updateSearchClearBtn = updateSearchClearBtn;
+
     const openSearchBar = (expandAlts = false) => {
       state.searchOpen = true;
       els.searchBar.classList.add('is-open');
@@ -4476,13 +6024,31 @@ function getModalStyles() {
         state.lyrics.alternativesOpen = true;
         updateAlternativesUI();
       }
-      const defaultTitle = cleanSongTitleForSearch(state.track.title) || state.track.title;
-      if (defaultTitle) {
-        els.searchInput.value = defaultTitle;
-        runManualSearch();
+      const hasSavedForTrack = Boolean(state.lastSearchQuery.trim() && state.lastSearchTrackKey === state.trackKey);
+      if (hasSavedForTrack) {
+        if (els.searchInput.value !== state.lastSearchQuery) {
+          els.searchInput.value = state.lastSearchQuery;
+        }
+        if (els.searchResults.children.length === 0) {
+          runManualSearch();
+        }
+      } else {
+        const defaultTitle = cleanSongTitleForSearch(state.track.title) || state.track.title;
+        els.searchInput.value = defaultTitle || '';
+        els.searchResults.innerHTML = '';
+        if (defaultTitle) {
+          state.lastSearchQuery = defaultTitle;
+          state.lastSearchTrackKey = state.trackKey;
+          runManualSearch();
+        }
       }
-      els.searchInput.focus();
-      els.searchInput.select();
+      updateSearchClearBtn();
+      if (!state.searchTutorialSeen) {
+        openSearchTutorial();
+      } else {
+        els.searchInput.focus();
+        els.searchInput.select();
+      }
     };
 
     els._closeSettingsMenu = closeSettingsMenu;
@@ -4505,7 +6071,15 @@ function getModalStyles() {
         'scLyricsKaraokeEnabled',
         'scLyricsFontSize',
         'scLyricsQueueHidden',
-        'scLyricsDismissedUpdateVersion'
+        'scLyricsDismissedUpdateVersion',
+        'scLyricsDiscordEnabled',
+        'scLyricsDiscordClientId',
+        'scLyricsDiscordListenBtn',
+        'scLyricsDiscordProjectBtn',
+        'scLyricsDiscordTimestamps',
+        'scLyricsDiscordShowLyric',
+        'scLyricsDiscordTutorialSeen',
+        'scLyricsSearchTutorialSeen'
       ],
       (res) => {
         if (res?.scLyricsTheme === 'light') {
@@ -4558,12 +6132,39 @@ function getModalStyles() {
         if (typeof res?.scLyricsDismissedUpdateVersion === 'string') {
           dismissedUpdateVersion = res.scLyricsDismissedUpdateVersion;
         }
+        if (typeof res?.scLyricsDiscordEnabled === 'boolean') {
+          state.discordEnabled = res.scLyricsDiscordEnabled;
+        }
+        if (typeof res?.scLyricsDiscordClientId === 'string' && res.scLyricsDiscordClientId.trim()) {
+          state.discordClientId = res.scLyricsDiscordClientId.trim();
+        }
+        if (typeof res?.scLyricsDiscordListenBtn === 'boolean') {
+          state.discordShowListenBtn = res.scLyricsDiscordListenBtn;
+        }
+        if (typeof res?.scLyricsDiscordProjectBtn === 'boolean') {
+          state.discordShowProjectBtn = res.scLyricsDiscordProjectBtn;
+        }
+        if (typeof res?.scLyricsDiscordTimestamps === 'boolean') {
+          state.discordShowTimestamps = res.scLyricsDiscordTimestamps;
+        }
+        if (typeof res?.scLyricsDiscordShowLyric === 'boolean') {
+          state.discordShowLyricLine = res.scLyricsDiscordShowLyric;
+        }
+        if (typeof res?.scLyricsDiscordTutorialSeen === 'boolean') {
+          state.discordTutorialSeen = res.scLyricsDiscordTutorialSeen;
+        }
+        if (typeof res?.scLyricsSearchTutorialSeen === 'boolean') {
+          state.searchTutorialSeen = res.scLyricsSearchTutorialSeen;
+        }
         updateDevDiagnosticsVisibility();
         updateSettingsSwitchesUI();
         updateSearchSourceChipsUI();
         syncTranslationForCurrentTrack();
         syncRomanizationForCurrentTrack();
         refreshDisplayedLyricsContent();
+        if (state.discordEnabled) {
+          connectAndSyncDiscordRpc(false, state.isOpen);
+        }
       }
     );
 
@@ -4660,6 +6261,86 @@ function getModalStyles() {
     els.settingTransModeUnder.addEventListener('click', () => setTranslationMode('under'));
     els.settingTransModeFull.addEventListener('click', () => setTranslationMode('full'));
     els.settingDevDiagRow.addEventListener('click', toggleDevDiagnostics);
+    els.settingDiscordEnableRow.addEventListener('click', toggleDiscordEnabled);
+    els.settingDiscordRetryBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      connectAndSyncDiscordRpc(true, true);
+    });
+    els.discordToastRetryBtn.addEventListener('click', () => {
+      connectAndSyncDiscordRpc(true, true);
+    });
+    els.discordToastCloseBtn.addEventListener('click', hideDiscordStatusToast);
+    els.settingDiscordListenRow.addEventListener('click', () =>
+      toggleDiscordSubOption('discordShowListenBtn', 'scLyricsDiscordListenBtn')
+    );
+    els.settingDiscordProjectRow.addEventListener('click', () =>
+      toggleDiscordSubOption('discordShowProjectBtn', 'scLyricsDiscordProjectBtn')
+    );
+    els.settingDiscordTimeRow.addEventListener('click', () =>
+      toggleDiscordSubOption('discordShowTimestamps', 'scLyricsDiscordTimestamps')
+    );
+    els.settingDiscordLyricRow.addEventListener('click', () =>
+      toggleDiscordSubOption('discordShowLyricLine', 'scLyricsDiscordShowLyric')
+    );
+    els.settingDiscordClientId.addEventListener('click', (e) => e.stopPropagation());
+    els.settingDiscordClientId.addEventListener('input', () => {
+      state.discordClientId = els.settingDiscordClientId.value.trim();
+      chrome.storage?.local?.set({ scLyricsDiscordClientId: state.discordClientId });
+    });
+    els.settingDiscordClientId.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && state.discordEnabled) {
+        connectAndSyncDiscordRpc(true, true);
+      }
+    });
+    els.settingDiscordCopyExtId.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const idText = chrome.runtime?.id || '';
+      if (!idText) return;
+      const ok = await copyTextToClipboard(idText);
+      showLyricsToast(ok ? 'ID расширения скопирован' : 'Не удалось скопировать ID');
+    });
+    els.settingDiscordTutorialBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeSettingsMenu();
+      openDiscordTutorial(0);
+    });
+    els.discordTutClose.addEventListener('click', () => closeDiscordTutorial(false));
+    els.discordTutOverlay.addEventListener('click', (e) => {
+      if (e.target === els.discordTutOverlay) closeDiscordTutorial(false);
+    });
+    els.discordTutStepper.addEventListener('click', (e) => {
+      const pill = e.target?.closest?.('.discord-tut-pill');
+      if (!pill) return;
+      const step = Number(pill.dataset.step);
+      if (Number.isFinite(step)) {
+        state.discordTutorialStep = step;
+        renderDiscordTutorialStep();
+      }
+    });
+    els.discordTutPrev.addEventListener('click', () => {
+      if (state.discordTutorialStep > 0) {
+        state.discordTutorialStep--;
+        renderDiscordTutorialStep();
+      }
+    });
+    els.discordTutNext.addEventListener('click', () => {
+      if (state.discordTutorialStep < DISCORD_TUTORIAL_STEPS.length - 1) {
+        state.discordTutorialStep++;
+        renderDiscordTutorialStep();
+      } else {
+        closeDiscordTutorial(true);
+      }
+    });
+    els.settingLastUpdateAction.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (state.lastUpdateInfo?.hasUpdate) {
+        const targetUrl = state.lastUpdateInfo.releasesUrl || 'https://github.com/Crone720/SoundLyrics/releases';
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        checkForExtensionUpdate(true);
+      }
+    });
 
     els.searchSrcAll.addEventListener('click', () => setSearchSource('all'));
     els.searchSrcLrclib.addEventListener('click', () => setSearchSource('lrclib'));
@@ -4759,8 +6440,11 @@ function getModalStyles() {
     });
 
     const scheduleManualSearch = () => {
+      updateSearchClearBtn();
       clearTimeout(searchDebounceTimer);
       clearTimeout(liriqoDebounceTimer);
+      state.lastSearchQuery = els.searchInput.value;
+      state.lastSearchTrackKey = state.trackKey;
       const q = els.searchInput.value.trim();
       if (!q) {
         searchSeq++;
@@ -4783,6 +6467,28 @@ function getModalStyles() {
         }, 850);
       }
     };
+
+    els.searchClearBtn?.addEventListener('click', () => {
+      clearTimeout(searchDebounceTimer);
+      clearTimeout(liriqoDebounceTimer);
+      searchSeq++;
+      els.searchInput.value = '';
+      state.lastSearchQuery = '';
+      state.lastSearchTrackKey = state.trackKey;
+      els.searchResults.innerHTML = '';
+      updateSearchClearBtn();
+      els.searchInput.focus();
+    });
+
+    els.searchHelpBtn?.addEventListener('click', () => {
+      openSearchTutorial();
+    });
+
+    els.searchTutClose?.addEventListener('click', closeSearchTutorial);
+    els.searchTutDone?.addEventListener('click', closeSearchTutorial);
+    els.searchTutOverlay?.addEventListener('click', (e) => {
+      if (e.target === els.searchTutOverlay) closeSearchTutorial();
+    });
 
     els.searchSubmitBtn.addEventListener('click', () => {
       clearTimeout(searchDebounceTimer);
@@ -4830,13 +6536,23 @@ function getModalStyles() {
         : item.instrumental
           ? 'Instrumental'
           : 'Plain';
+      const tagClass = tag === 'Karaoke'
+        ? 'is-karaoke'
+        : tag === 'Synced'
+          ? 'is-synced'
+          : 'is-plain';
       const srcLabel = item.sourceLabel || (item.source === 'liriqo' ? `LiriQo · ${item.upstreamProvider || item.provider}` : 'LRCLIB');
       const durText = item.duration > 0 ? ` · ${formatTime(item.duration)}` : '';
+      const trackTitle = escapeHtml(item.trackName || 'Без названия');
+      const artistName = escapeHtml(item.artistName || 'Неизвестный исполнитель');
       btn.innerHTML = `
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:10px;">
-          <strong>${escapeHtml(item.artistName || '')}</strong> — ${escapeHtml(item.trackName || '')}
-        </span>
-        <span class="md3-badge">${escapeHtml(srcLabel)} · ${tag}${durText}</span>
+        <div class="search-result-main">
+          <div class="search-result-title">${trackTitle}</div>
+          <div class="search-result-sub">${artistName} · ${escapeHtml(srcLabel)}${durText}</div>
+        </div>
+        <div class="search-result-meta">
+          <span class="search-type-pill ${tagClass}">${tag}</span>
+        </div>
       `;
       btn.addEventListener('click', () => {
         selectAlternativeRecord(item);
@@ -5597,6 +7313,13 @@ function openModal() {
     syncQueue(false);
     ensureKaraokeRaf();
     checkForExtensionUpdate(false);
+    if (state.discordEnabled) {
+      if (!state.discordConnected) {
+        connectAndSyncDiscordRpc(false, true);
+      } else {
+        syncDiscordActivityIfNeeded(true);
+      }
+    }
   }
 
   function closeModal() {
@@ -5664,6 +7387,15 @@ function openModal() {
   }
 
 function syncPlayerState() {
+    if (!isExtensionContextValid()) {
+      if (syncTimer) {
+        clearInterval(syncTimer);
+        syncTimer = null;
+      }
+      stopKaraokeRaf();
+      stopLyricsScrollRaf();
+      return;
+    }
     const prevDuration = state.track.duration;
     const next = readTrackFromDOM();
 
@@ -5725,12 +7457,22 @@ function syncPlayerState() {
 
     if (trackChanged) {
       state.trackKey = nextKey;
+      state.lastSearchQuery = '';
+      state.lastSearchTrackKey = '';
       lastDomTimeVal = -1;
       lastDomTickPerf = 0;
       lastAccurateClockVal = -1;
       lastAccurateClockPerf = 0;
-      if (state.searchOpen && els.searchInput) {
-        els.searchInput.value = cleanSongTitleForSearch(next.title) || next.title;
+      if (els.searchInput) {
+        els.searchInput.value = cleanSongTitleForSearch(next.title) || next.title || '';
+        els._updateSearchClearBtn?.();
+      }
+      if (els.searchResults) {
+        els.searchResults.innerHTML = '';
+      }
+      if (state.searchOpen && els.searchInput && els.searchInput.value.trim()) {
+        state.lastSearchQuery = els.searchInput.value;
+        state.lastSearchTrackKey = nextKey;
       }
       fetchLyricsForCurrentTrack();
       if (state.isOpen) {
@@ -5750,6 +7492,10 @@ function syncPlayerState() {
       ensureKaraokeRaf();
     } else {
       stopKaraokeRaf();
+    }
+
+    if (state.discordEnabled) {
+      syncDiscordActivityIfNeeded(false);
     }
   }
 
@@ -5792,13 +7538,55 @@ function syncPlayerState() {
   function init() {
     injectPlayerButton();
 
+    if (isExtensionContextValid() && chrome.storage?.local) {
+      chrome.storage.local.get(
+        [
+          'scLyricsDiscordEnabled',
+          'scLyricsDiscordClientId',
+          'scLyricsDiscordListenBtn',
+          'scLyricsDiscordProjectBtn',
+          'scLyricsDiscordTimestamps',
+          'scLyricsDiscordShowLyric'
+        ],
+        (res) => {
+          if (!isExtensionContextValid()) return;
+          if (typeof res?.scLyricsDiscordEnabled === 'boolean') {
+            state.discordEnabled = res.scLyricsDiscordEnabled;
+          }
+          if (typeof res?.scLyricsDiscordClientId === 'string' && res.scLyricsDiscordClientId.trim()) {
+            state.discordClientId = res.scLyricsDiscordClientId.trim();
+          }
+          if (typeof res?.scLyricsDiscordListenBtn === 'boolean') {
+            state.discordShowListenBtn = res.scLyricsDiscordListenBtn;
+          }
+          if (typeof res?.scLyricsDiscordProjectBtn === 'boolean') {
+            state.discordShowProjectBtn = res.scLyricsDiscordProjectBtn;
+          }
+          if (typeof res?.scLyricsDiscordTimestamps === 'boolean') {
+            state.discordShowTimestamps = res.scLyricsDiscordTimestamps;
+          }
+          if (typeof res?.scLyricsDiscordShowLyric === 'boolean') {
+            state.discordShowLyricLine = res.scLyricsDiscordShowLyric;
+          }
+          if (state.discordEnabled) {
+            connectAndSyncDiscordRpc(false, false);
+          }
+        }
+      );
+    }
+
     const observer = new MutationObserver(() => {
       injectPlayerButton();
     });
     observer.observe(document.body, { childList: true, subtree: true });
 
     chrome.runtime.onMessage.addListener((message) => {
-      if (!message || message.type !== 'SYNC_STAGE_UPDATE') return;
+      if (!message) return;
+      if (message.type === 'DISCORD_STATUS_UPDATE' && message.status) {
+        handleDiscordStatusResponse(message.status, false);
+        return;
+      }
+      if (message.type !== 'SYNC_STAGE_UPDATE') return;
       if (message.requestKey !== state.trackKey || !message.result) return;
       if ((message.stage || 0) < state.lyrics.syncStage) return;
       applySyncResult(message.result, message.stage, message.scTrack);
@@ -5806,6 +7594,14 @@ function syncPlayerState() {
 
     const handleEscapePress = () => {
       if (!state.isOpen) return;
+      if (state.searchTutorialOpen) {
+        closeSearchTutorial();
+        return;
+      }
+      if (state.discordTutorialOpen) {
+        closeDiscordTutorial(false);
+        return;
+      }
       if (state.actionsMenuOpen && els._closeActionsMenu) {
         els._closeActionsMenu();
         return;
