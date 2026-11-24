@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="https://t.me/nodehost_bot?start=638">
+    <img src="https://raw.githubusercontent.com/Crone720/Discord-AutoVoice/refs/heads/main/readme-components/NodeHost%20-%20%20Github%20banner.png" width="100%" alt="NodeHost">
+  </a>
+</p>
+
 # SoundLyrics
 
 Chrome-расширение (Manifest V3) для **SoundCloud** с интерфейсом **Material Design 3**, пословным караоке, интеллектуальной аудио-синхронизацией, поиском по 12+ базам текстов и интеграцией **Discord Rich Presence**.
