@@ -18,6 +18,10 @@
   const ICON_THEME = `<svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>`;
   const ICON_QUEUE = `<svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>`;
   const ICON_ALT = `<svg viewBox="0 0 24 24"><path d="M6.99 11L3 15l3.99 4v-3H14v-2H6.99v-3zM21 9l-3.99-4v3H10v2h7.01v3L21 9z"/></svg>`;
+  const ICON_VINYL_DISC = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="49" fill="#141418"/><circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="1"/><circle cx="50" cy="50" r="34" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1"/><circle cx="50" cy="50" r="26" fill="none" stroke="rgba(255,255,255,0.09)" stroke-width="1"/><path d="M50 8 A42 42 0 0 1 88 34" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="2.2" stroke-linecap="round"/><path d="M50 92 A42 42 0 0 1 12 66" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="1.8" stroke-linecap="round"/><circle cx="50" cy="50" r="17" fill="var(--sl-vinyl-label-color, #D0BCFF)"/><circle cx="50" cy="50" r="14" fill="none" stroke="rgba(0,0,0,0.22)" stroke-width="1"/><circle cx="50" cy="50" r="4.5" fill="#141418"/></svg>`;
+  const ICON_HEART_OUTLINE = `<svg viewBox="0 0 24 24"><path d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/></svg>`;
+  const ICON_HEART_FILLED = `<svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+  const ICON_ARROW_BACK = `<svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>`;
   const ICON_SETTINGS = `<svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87a.49.49 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>`;
   const ICON_SIDEBAR_COLLAPSE = `<svg viewBox="0 0 24 24"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>`;
   const ICON_MORE_ACTIONS = `<svg viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>`;
@@ -64,6 +68,32 @@
     queueHidden: false,
     lyricsFontSize: 'medium',
     actionsMenuOpen: false,
+    coverMode: false,
+    customOverlayOpen: false,
+    customBgData: '',
+    customFontData: '',
+    customTheme: {
+      paletteEnabled: false,
+      paletteHue: 265,
+      paletteSat: 78,
+      textColorEnabled: false,
+      textHue: 265,
+      textSat: 85,
+      textLightness: 78,
+      fontPreset: 'system',
+      customFontName: '',
+      bgSizeMode: 'cover',
+      bgScale: 100,
+      bgPosX: 50,
+      bgPosY: 50,
+      bgOpacity: 35,
+      bgBlur: 6,
+      vinylEnabled: true,
+      vinylColorEnabled: false,
+      vinylHue: 28,
+      vinylSat: 88,
+      vinylLightness: 58
+    },
     theme: 'dark',
     autoScroll: true,
     autoCorrect: true,
@@ -1301,6 +1331,7 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
 
   const DISCORD_PAUSE_TIMEOUT_MS = 5 * 60 * 1000;
   let discordToastTimer = null;
+  let discordErrorToastDismissed = false;
   let lastDiscordSentSig = '';
   let lastDiscordSentAt = 0;
   let lastDiscordSentTime = 0;
@@ -1337,15 +1368,21 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     }
   }
 
-  function hideDiscordStatusToast() {
+  function hideDiscordStatusToast(markDismissed = true) {
     clearTimeout(discordToastTimer);
     els.discordToast?.classList.remove('is-visible');
+    if (markDismissed && !state.discordConnected) {
+      discordErrorToastDismissed = true;
+    }
   }
 
   function showDiscordStatusToast({ connected, error = '' }) {
     if (!els.discordToast || !els.discordToastIcon || !els.discordToastText) return;
     if (!state.discordEnabled) {
-      hideDiscordStatusToast();
+      hideDiscordStatusToast(false);
+      return;
+    }
+    if (!connected && discordErrorToastDismissed) {
       return;
     }
     clearTimeout(discordToastTimer);
@@ -1394,9 +1431,17 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     const prevConnected = state.discordConnected;
     state.discordConnected = Boolean(res.connected);
     state.discordError = res.error || '';
+    if (state.discordConnected) {
+      discordErrorToastDismissed = false;
+    }
     renderDiscordSettingsUI();
-    if (state.discordEnabled && state.isOpen && (showPopup || prevConnected !== state.discordConnected || !state.discordConnected)) {
-      showDiscordStatusToast({ connected: state.discordConnected, error: state.discordError });
+    if (!state.discordEnabled || !state.isOpen) return;
+    if (state.discordConnected) {
+      if (showPopup || prevConnected !== state.discordConnected) {
+        showDiscordStatusToast({ connected: true, error: '' });
+      }
+    } else if (!discordErrorToastDismissed && (showPopup || prevConnected !== state.discordConnected)) {
+      showDiscordStatusToast({ connected: false, error: state.discordError });
     }
   }
 
@@ -1499,9 +1544,23 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     if (el.tagName === 'IMG' && el.src && /^https?:\/\//i.test(el.src)) {
       return el.src;
     }
-    const bg = el.style?.backgroundImage || window.getComputedStyle(el)?.backgroundImage || '';
-    const m = bg.match(/url\(["']?(https?:\/\/[^"')]+)["']?\)/i);
-    return m && m[1] ? m[1] : '';
+    const checkBg = (node) => {
+      if (!node) return '';
+      if (node.tagName === 'IMG' && node.src && /^https?:\/\//i.test(node.src)) {
+        return node.src;
+      }
+      const bg = node.style?.backgroundImage || window.getComputedStyle(node)?.backgroundImage || '';
+      const m = bg.match(/url\(["']?(https?:\/\/[^"')]+)["']?\)/i);
+      return m && m[1] ? m[1] : '';
+    };
+    const direct = checkBg(el);
+    if (direct) return direct;
+    const nested = el.querySelectorAll('.sc-artwork, .image__full, img[src], [style*="background-image"]');
+    for (const child of nested) {
+      const found = checkBg(child);
+      if (found) return found;
+    }
+    return '';
   }
 
   function getPageActivityImage(selectors = []) {
@@ -1630,6 +1689,136 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     return 'browsing';
   }
 
+  const playlistArtworkCache = new Map();
+  const playlistArtworkPending = new Set();
+
+  function fetchPlaylistArtworkFallback(playlistUrl) {
+    if (!playlistUrl || playlistArtworkCache.has(playlistUrl) || playlistArtworkPending.has(playlistUrl)) return;
+    playlistArtworkPending.add(playlistUrl);
+    fetch(`https://soundcloud.com/oembed?format=json&url=${encodeURIComponent(playlistUrl)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const thumb = String(data?.thumbnail_url || '').trim();
+        if (/^https?:\/\//i.test(thumb)) {
+          playlistArtworkCache.set(playlistUrl, thumb);
+          if (state.discordEnabled) {
+            syncDiscordActivityIfNeeded(true);
+          }
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        playlistArtworkPending.delete(playlistUrl);
+      });
+  }
+
+  function getCurrentPlaylistContext() {
+    const pathname = String(window.location.pathname || '/');
+    const parts = pathname.split('/').filter(Boolean);
+    const playlistImgSelectors = [
+      '.fullHero__artwork .sc-artwork',
+      '.fullListenHero .sc-artwork',
+      '.listenArtworkWrapper .sc-artwork',
+      '.fullListenHero .image__full',
+      '.sound__artwork .sc-artwork'
+    ];
+
+    if (parts.length >= 3 && parts[1].toLowerCase() === 'sets' && !SC_RESERVED_ROOTS.has(parts[0].toLowerCase())) {
+      const title = getHeroTitle(parts[2]);
+      const url = `${window.location.origin}${pathname}`;
+      let image = getPageActivityImage(playlistImgSelectors);
+      if (image === DEFAULT_SOUNDCLOUD_ICON_URL) {
+        const ogImg = document.querySelector('meta[property="og:image"]')?.getAttribute('content') || '';
+        if (/^https?:\/\/.*sndcdn\.com\/artworks/i.test(ogImg)) {
+          image = ogImg;
+        } else if (playlistArtworkCache.has(url)) {
+          image = playlistArtworkCache.get(url);
+        } else {
+          fetchPlaylistArtworkFallback(url);
+        }
+      }
+      if (image !== DEFAULT_SOUNDCLOUD_ICON_URL) {
+        playlistArtworkCache.set(url, image);
+      }
+      return { title, image, url };
+    }
+    const ctxLink = document.querySelector(
+      '.playbackSoundBadge__titleContextContainer a[href*="/sets/"], .queue__title a[href*="/sets/"]'
+    );
+    if (ctxLink) {
+      const title = getCleanDomText(ctxLink) || 'Плейлист';
+      const href = ctxLink.getAttribute('href') || '';
+      const url = (href.startsWith('http') ? href : `${window.location.origin}${href}`).split('?')[0];
+      let image = playlistArtworkCache.get(url) || getPageActivityImage(['.queue__item.m-active .sc-artwork', ...playlistImgSelectors]);
+      if (image === DEFAULT_SOUNDCLOUD_ICON_URL) {
+        fetchPlaylistArtworkFallback(url);
+      } else {
+        playlistArtworkCache.set(url, image);
+      }
+      return { title, image, url };
+    }
+    return null;
+  }
+
+  function getTrackLikeButtonOnPage() {
+    return document.querySelector('.playControls .playbackSoundBadge__like, .playControls .sc-button-like');
+  }
+
+  function getPlaylistLikeButtonOnPage() {
+    const pathname = String(window.location.pathname || '/');
+    const parts = pathname.split('/').filter(Boolean);
+    if (parts.length >= 3 && parts[1].toLowerCase() === 'sets' && !SC_RESERVED_ROOTS.has(parts[0].toLowerCase())) {
+      return document.querySelector('.fullListenHero .sc-button-like, .listenEngagement .sc-button-like, .soundActions .sc-button-like');
+    }
+    return null;
+  }
+
+  function isSoundCloudLikeSelected(btn) {
+    if (!btn) return false;
+    return btn.classList.contains('sc-button-selected') || btn.getAttribute('aria-pressed') === 'true';
+  }
+
+  function syncLikeButtonsUI() {
+    const trackBtn = getTrackLikeButtonOnPage();
+    const trackLiked = isSoundCloudLikeSelected(trackBtn);
+    const trackAvailable = Boolean(trackBtn && state.track?.title);
+
+    const updateHeartBtn = (btn, liked, available) => {
+      if (!btn) return;
+      btn.style.display = available ? 'inline-flex' : 'none';
+      btn.classList.toggle('is-liked', liked);
+      btn.innerHTML = liked ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+      btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    };
+
+    updateHeartBtn(els.coverLikeTrackBtn, trackLiked, trackAvailable);
+    updateHeartBtn(els.bpLikeTrackBtn, trackLiked, trackAvailable);
+
+    const plBtn = getPlaylistLikeButtonOnPage();
+    const plLiked = isSoundCloudLikeSelected(plBtn);
+    const plAvailable = Boolean(plBtn);
+
+    const updatePlaylistBtn = (btn) => {
+      if (!btn) return;
+      btn.style.display = plAvailable ? 'inline-flex' : 'none';
+      btn.classList.toggle('is-liked', plLiked);
+      btn.setAttribute('aria-pressed', plLiked ? 'true' : 'false');
+      const iconSpan = btn.querySelector('.sl-pl-like-icon');
+      if (iconSpan) iconSpan.innerHTML = plLiked ? ICON_HEART_FILLED : ICON_HEART_OUTLINE;
+    };
+
+    updatePlaylistBtn(els.coverLikePlaylistBtn);
+    updatePlaylistBtn(els.bpLikePlaylistBtn);
+  }
+
+  function toggleSoundCloudLike(kind) {
+    const targetBtn = kind === 'playlist' ? getPlaylistLikeButtonOnPage() : getTrackLikeButtonOnPage();
+    if (!targetBtn) return;
+    targetBtn.click();
+    setTimeout(syncLikeButtonsUI, 120);
+    setTimeout(syncLikeButtonsUI, 450);
+  }
+
   function syncDiscordActivityIfNeeded(forceSend = false) {
     if (!state.discordEnabled || !isExtensionContextValid() || !chrome.runtime?.sendMessage) return;
 
@@ -1640,9 +1829,10 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     const curSec = Math.round(state.track?.currentTime || 0);
     const lyricLine = mode === 'track' ? getCurrentDiscordLyricLine() : '';
     const pageActivity = mode === 'browsing' ? getSoundCloudPageActivity() : null;
+    const playlist = mode === 'track' ? getCurrentPlaylistContext() : null;
 
     const sig = mode === 'track'
-      ? `track|${state.trackKey}|${state.track.isPlaying ? 1 : 0}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}|${state.discordShowTimestamps ? 1 : 0}|${state.discordShowLyricLine ? 1 : 0}|${lyricLine}`
+      ? `track|${state.trackKey}|${state.track.isPlaying ? 1 : 0}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}|${state.discordShowTimestamps ? 1 : 0}|${state.discordShowLyricLine ? 1 : 0}|${lyricLine}|${playlist?.url || ''}|${playlist?.image || ''}`
       : `browsing|${pageActivity.details}|${pageActivity.state}|${pageActivity.url}|${pageActivity.image || ''}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}`;
 
     const timeDrift = mode === 'track' ? Math.abs(curSec - lastDiscordSentTime) : 0;
@@ -1667,6 +1857,7 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
             clientId: state.discordClientId,
             mode,
             pageActivity,
+            playlist,
             track: state.track,
             showListenBtn: state.discordShowListenBtn,
             showProjectBtn: state.discordShowProjectBtn,
@@ -1840,6 +2031,326 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     if (state.searchOpen) {
       els.searchInput?.focus();
     }
+  }
+
+  let customThemeSaveTimer = null;
+  let customFontLoadedData = '';
+
+  function clampNum(val, min, max) {
+    return Math.max(min, Math.min(max, Number(val) || 0));
+  }
+
+  function hslToHex(h, s, l) {
+    const hue = ((h % 360) + 360) % 360;
+    const sat = clampNum(s, 0, 100) / 100;
+    const lig = clampNum(l, 0, 100) / 100;
+    const c = (1 - Math.abs(2 * lig - 1)) * sat;
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = lig - c / 2;
+    let r = 0; let g = 0; let b = 0;
+    if (hue < 60) { r = c; g = x; }
+    else if (hue < 120) { r = x; g = c; }
+    else if (hue < 180) { g = c; b = x; }
+    else if (hue < 240) { g = x; b = c; }
+    else if (hue < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    const toHex = (v) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`.toUpperCase();
+  }
+
+  function generateMd3PaletteFromHsl(hue, sat, isLight) {
+    const h = ((hue % 360) + 360) % 360;
+    const s = clampNum(sat, 12, 100);
+    if (isLight) {
+      return {
+        primary: hslToHex(h, clampNum(s, 45, 90), 42),
+        onPrimary: '#FFFFFF',
+        primaryContainer: hslToHex(h, clampNum(s, 50, 95), 90),
+        onPrimaryContainer: hslToHex(h, clampNum(s, 48, 90), 18),
+        secondaryContainer: hslToHex(h, clampNum(s * 0.55, 20, 65), 90),
+        onSecondaryContainer: hslToHex(h, clampNum(s * 0.5, 18, 50), 16),
+        surface: hslToHex(h, clampNum(s * 0.28, 8, 36), 98),
+        surfaceContainerLow: hslToHex(h, clampNum(s * 0.28, 8, 34), 96),
+        surfaceContainer: hslToHex(h, clampNum(s * 0.26, 8, 32), 94),
+        surfaceContainerHigh: hslToHex(h, clampNum(s * 0.25, 8, 30), 91),
+        surfaceContainerHighest: hslToHex(h, clampNum(s * 0.24, 8, 28), 88),
+        outlineVariant: hslToHex(h, clampNum(s * 0.18, 6, 20), 80)
+      };
+    }
+    return {
+      primary: hslToHex(h, clampNum(s, 45, 95), 80),
+      onPrimary: hslToHex(h, clampNum(s, 40, 85), 22),
+      primaryContainer: hslToHex(h, clampNum(s, 35, 72), 32),
+      onPrimaryContainer: hslToHex(h, clampNum(s, 50, 95), 90),
+      secondaryContainer: hslToHex(h, clampNum(s * 0.45, 14, 42), 30),
+      onSecondaryContainer: hslToHex(h, clampNum(s * 0.55, 24, 70), 90),
+      surface: hslToHex(h, clampNum(s * 0.24, 6, 18), 8),
+      surfaceContainerLow: hslToHex(h, clampNum(s * 0.24, 6, 18), 11),
+      surfaceContainer: hslToHex(h, clampNum(s * 0.24, 6, 18), 13),
+      surfaceContainerHigh: hslToHex(h, clampNum(s * 0.24, 6, 18), 17),
+      surfaceContainerHighest: hslToHex(h, clampNum(s * 0.24, 6, 18), 22),
+      outlineVariant: hslToHex(h, clampNum(s * 0.2, 6, 16), 29)
+    };
+  }
+
+  async function loadAndRegisterCustomFont(dataUrl) {
+    if (!dataUrl || dataUrl === customFontLoadedData) return;
+    try {
+      const face = new FontFace('SoundLyricsCustomFont', `url("${dataUrl}")`);
+      const loaded = await face.load();
+      document.fonts.add(loaded);
+      customFontLoadedData = dataUrl;
+    } catch {
+    }
+  }
+
+  function compressBackgroundImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name || '');
+      if (isGif && file.size > 7 * 1024 * 1024) {
+        reject(new Error('GIF слишком большой (макс. 7 МБ)'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+      reader.onload = () => {
+        if (isGif) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        const img = new Image();
+        img.onerror = () => reject(new Error('Некорректный формат изображения'));
+        img.onload = () => {
+          const maxDim = 1920;
+          let w = img.naturalWidth || img.width;
+          let h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            const ratio = Math.min(maxDim / w, maxDim / h);
+            w = Math.max(1, Math.round(w * ratio));
+            h = Math.max(1, Math.round(h * ratio));
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          let out = canvas.toDataURL('image/webp', 0.86);
+          if (!out.startsWith('data:image/webp')) {
+            out = canvas.toDataURL('image/jpeg', 0.86);
+          }
+          resolve(out);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function resolveCustomFontStack(ct) {
+    if (ct.fontPreset === 'custom' && state.customFontData) {
+      return '"SoundLyricsCustomFont", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+    }
+    if (ct.fontPreset === 'serif') return 'Georgia, "Times New Roman", serif';
+    if (ct.fontPreset === 'mono') return '"JetBrains Mono", "Cascadia Code", Consolas, monospace';
+    if (ct.fontPreset === 'inter') return '"Inter", "Segoe UI", Roboto, sans-serif';
+    return '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  }
+
+  function scheduleSaveCustomTheme() {
+    clearTimeout(customThemeSaveTimer);
+    customThemeSaveTimer = setTimeout(() => {
+      if (isExtensionContextValid() && chrome.storage?.local) {
+        chrome.storage.local.set({ scLyricsCustomTheme: state.customTheme });
+      }
+    }, 180);
+  }
+
+  function applyCustomizationToUI() {
+    if (!els?.root) return;
+    const ct = state.customTheme;
+    const isLight = state.theme === 'light';
+    const rootStyle = els.root.style;
+
+    const md3Vars = [
+      '--md-sys-color-primary',
+      '--md-sys-color-on-primary',
+      '--md-sys-color-primary-container',
+      '--md-sys-color-on-primary-container',
+      '--md-sys-color-secondary-container',
+      '--md-sys-color-on-secondary-container',
+      '--md-sys-color-surface',
+      '--md-sys-color-surface-container-low',
+      '--md-sys-color-surface-container',
+      '--md-sys-color-surface-container-high',
+      '--md-sys-color-surface-container-highest',
+      '--md-sys-color-outline-variant'
+    ];
+
+    if (ct.paletteEnabled) {
+      const pal = generateMd3PaletteFromHsl(ct.paletteHue, ct.paletteSat, isLight);
+      rootStyle.setProperty('--md-sys-color-primary', pal.primary);
+      rootStyle.setProperty('--md-sys-color-on-primary', pal.onPrimary);
+      rootStyle.setProperty('--md-sys-color-primary-container', pal.primaryContainer);
+      rootStyle.setProperty('--md-sys-color-on-primary-container', pal.onPrimaryContainer);
+      rootStyle.setProperty('--md-sys-color-secondary-container', pal.secondaryContainer);
+      rootStyle.setProperty('--md-sys-color-on-secondary-container', pal.onSecondaryContainer);
+      rootStyle.setProperty('--md-sys-color-surface', pal.surface);
+      rootStyle.setProperty('--md-sys-color-surface-container-low', pal.surfaceContainerLow);
+      rootStyle.setProperty('--md-sys-color-surface-container', pal.surfaceContainer);
+      rootStyle.setProperty('--md-sys-color-surface-container-high', pal.surfaceContainerHigh);
+      rootStyle.setProperty('--md-sys-color-surface-container-highest', pal.surfaceContainerHighest);
+      rootStyle.setProperty('--md-sys-color-outline-variant', pal.outlineVariant);
+    } else {
+      md3Vars.forEach((v) => rootStyle.removeProperty(v));
+    }
+
+    if (ct.textColorEnabled) {
+      const activeHex = hslToHex(ct.textHue, ct.textSat, isLight ? clampNum(ct.textLightness, 22, 56) : clampNum(ct.textLightness, 55, 92));
+      const idleHex = hslToHex(ct.textHue, clampNum(ct.textSat * 0.45, 8, 55), isLight ? 36 : 78);
+      rootStyle.setProperty('--sl-lyric-active-color', activeHex);
+      rootStyle.setProperty('--sl-lyric-idle-color', idleHex);
+    } else {
+      rootStyle.removeProperty('--sl-lyric-active-color');
+      rootStyle.removeProperty('--sl-lyric-idle-color');
+    }
+
+    rootStyle.setProperty('--sl-font-family', resolveCustomFontStack(ct));
+
+    const hasBg = Boolean(state.customBgData);
+    els.root.classList.toggle('has-custom-bg', hasBg);
+    const applyBgLayer = (layerEl) => {
+      if (!layerEl) return;
+      if (!hasBg) {
+        layerEl.style.backgroundImage = '';
+        layerEl.style.opacity = '0';
+        return;
+      }
+      layerEl.style.backgroundImage = `url("${state.customBgData}")`;
+      layerEl.style.backgroundPosition = `${clampNum(ct.bgPosX, 0, 100)}% ${clampNum(ct.bgPosY, 0, 100)}%`;
+      layerEl.style.backgroundSize = ct.bgSizeMode === 'custom'
+        ? `${clampNum(ct.bgScale, 50, 260)}% auto`
+        : (ct.bgSizeMode === 'contain' ? 'contain' : 'cover');
+      layerEl.style.opacity = String(clampNum(ct.bgOpacity, 0, 100) / 100);
+      layerEl.style.filter = ct.bgBlur > 0 ? `blur(${clampNum(ct.bgBlur, 0, 24)}px)` : 'none';
+      layerEl.style.transform = ct.bgBlur > 0 ? 'scale(1.06)' : 'none';
+    };
+
+    applyBgLayer(els.customBgLayer);
+    applyBgLayer(els.customPreviewBg);
+    if (els.customPreviewStage) {
+      els.customPreviewStage.classList.toggle('has-custom-bg', hasBg);
+    }
+    if (els.customTextWheelWrap) {
+      els.customTextWheelWrap.style.display = ct.textColorEnabled ? 'flex' : 'none';
+    }
+    if (els.customBgControls) {
+      els.customBgControls.style.display = hasBg ? 'flex' : 'none';
+    }
+    if (els.customBgScaleRow) {
+      els.customBgScaleRow.style.display = ct.bgSizeMode === 'custom' ? 'flex' : 'none';
+    }
+    if (els.customFontCustomBtn) {
+      els.customFontCustomBtn.style.display = state.customFontData ? 'inline-flex' : 'none';
+      els.customFontCustomBtn.textContent = ct.customFontName ? `Свой (${ct.customFontName.slice(0, 14)})` : 'Свой шрифт';
+    }
+    if (els.customFontClearBtn) {
+      els.customFontClearBtn.style.display = state.customFontData ? 'inline-flex' : 'none';
+    }
+    if (els.customBgClearBtn) {
+      els.customBgClearBtn.style.display = hasBg ? 'inline-flex' : 'none';
+    }
+    if (els.customThemeHex) {
+      els.customThemeHex.textContent = ct.paletteEnabled
+        ? hslToHex(ct.paletteHue, ct.paletteSat, isLight ? 45 : 75)
+        : 'Стандартная MD3';
+    }
+    if (els.customTextHex) {
+      els.customTextHex.textContent = ct.textColorEnabled
+        ? hslToHex(ct.textHue, ct.textSat, isLight ? 42 : ct.textLightness)
+        : 'От темы';
+    }
+
+    const activeThemeHex = ct.paletteEnabled
+      ? hslToHex(ct.paletteHue, ct.paletteSat, isLight ? 42 : 80)
+      : (isLight ? '#6750A4' : '#D0BCFF');
+    const vinylLabelHex = ct.vinylColorEnabled
+      ? hslToHex(ct.vinylHue, ct.vinylSat, clampNum(ct.vinylLightness ?? 58, 30, 88))
+      : activeThemeHex;
+    rootStyle.setProperty('--sl-vinyl-label-color', vinylLabelHex);
+    document.documentElement.style.setProperty('--sl-vinyl-label-color', vinylLabelHex);
+
+    if (els.customVinylWheelWrap) {
+      els.customVinylWheelWrap.style.display = ct.vinylColorEnabled ? 'flex' : 'none';
+    }
+    if (els.customVinylHex) {
+      els.customVinylHex.textContent = ct.vinylColorEnabled ? vinylLabelHex : 'От темы';
+    }
+    const vinylVisible = ct.vinylEnabled !== false;
+    els.bpVinylDisc?.classList.toggle('is-hidden', !vinylVisible);
+    els.coverVinylDisc?.classList.toggle('is-hidden', !vinylVisible);
+    els.coverArtWrap?.classList.toggle('no-vinyl', !vinylVisible);
+    els.customPreviewVinyl?.classList.toggle('is-hidden', !vinylVisible);
+    syncSiteVinylDisc();
+  }
+
+  function syncSiteVinylDisc() {
+    const avatar = document.querySelector('.playControls .playbackSoundBadge__avatar');
+    if (!avatar) return;
+
+    let disc = avatar.querySelector('.sl-site-vinyl');
+    if (!disc) {
+      avatar.classList.add('sl-has-vinyl');
+      disc = document.createElement('span');
+      disc.className = 'sl-site-vinyl';
+      disc.innerHTML = ICON_VINYL_DISC;
+      avatar.appendChild(disc);
+    }
+
+    const visible = state.customTheme?.vinylEnabled !== false;
+    disc.classList.toggle('is-hidden', !visible);
+    disc.classList.toggle('is-spinning', Boolean(visible && state.track?.isPlaying));
+  }
+
+  function openCustomizationModal() {
+    state.customOverlayOpen = true;
+    els.customOverlay?.classList.add('is-open');
+    syncCustomizationControlsUI();
+    applyCustomizationToUI();
+  }
+
+  function closeCustomizationModal() {
+    if (!state.customOverlayOpen) return;
+    state.customOverlayOpen = false;
+    els.customOverlay?.classList.remove('is-open');
+  }
+
+  function syncCustomizationControlsUI() {
+    const ct = state.customTheme;
+    if (els.customThemeEnableSwitch) els.customThemeEnableSwitch.classList.toggle('is-on', Boolean(ct.paletteEnabled));
+    if (els.customTextEnableSwitch) els.customTextEnableSwitch.classList.toggle('is-on', Boolean(ct.textColorEnabled));
+    if (els.customVinylEnableSwitch) els.customVinylEnableSwitch.classList.toggle('is-on', ct.vinylEnabled !== false);
+    if (els.customVinylColorSwitch) els.customVinylColorSwitch.classList.toggle('is-on', Boolean(ct.vinylColorEnabled));
+    if (els.customVinylLightness) els.customVinylLightness.value = String(ct.vinylLightness ?? 58);
+    if (els.customBgSizeSelect) els.customBgSizeSelect.value = ct.bgSizeMode || 'cover';
+    if (els.customBgScaleInput) els.customBgScaleInput.value = String(ct.bgScale ?? 100);
+    if (els.customBgPosXInput) els.customBgPosXInput.value = String(ct.bgPosX ?? 50);
+    if (els.customBgPosYInput) els.customBgPosYInput.value = String(ct.bgPosY ?? 50);
+    if (els.customBgOpacityInput) els.customBgOpacityInput.value = String(ct.bgOpacity ?? 35);
+    if (els.customBgBlurInput) els.customBgBlurInput.value = String(ct.bgBlur ?? 6);
+    if (els.customBgScaleVal) els.customBgScaleVal.textContent = `${ct.bgScale ?? 100}%`;
+    if (els.customBgPosXVal) els.customBgPosXVal.textContent = `${ct.bgPosX ?? 50}%`;
+    if (els.customBgPosYVal) els.customBgPosYVal.textContent = `${ct.bgPosY ?? 50}%`;
+    if (els.customBgOpacityVal) els.customBgOpacityVal.textContent = `${ct.bgOpacity ?? 35}%`;
+    if (els.customBgBlurVal) els.customBgBlurVal.textContent = `${ct.bgBlur ?? 6}px`;
+    if (els.customBgUrlInput) {
+      els.customBgUrlInput.value = /^https?:\/\//i.test(state.customBgData || '') ? state.customBgData : '';
+    }
+    els.customFontChips?.querySelectorAll('[data-font]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.font === (ct.fontPreset || 'system'));
+    });
+    els._updateThemeWheelIndicator?.();
+    els._updateTextWheelIndicator?.();
+    els._updateVinylWheelIndicator?.();
   }
 
   function checkForExtensionUpdate(force = false) {
@@ -2529,6 +3040,7 @@ function getModalStyles() {
       }
 
       .md3-root {
+        font-family: var(--sl-font-family, 'Google Sans', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
         --md-sys-color-surface: #141218;
         --md-sys-color-surface-container-low: #1D1B20;
         --md-sys-color-surface-container: #211F26;
@@ -2617,12 +3129,39 @@ function getModalStyles() {
         transform: scale(1) translateY(0);
       }
 
+      .sl-custom-bg-layer {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background-repeat: no-repeat;
+        background-position: 50% 50%;
+        background-size: cover;
+        opacity: 0;
+        transition: opacity 160ms ease;
+      }
+
       .md3-body {
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: 320px 1fr;
-        transition: grid-template-columns 240ms cubic-bezier(0.2, 0, 0, 1);
+        grid-template-columns: 320px 0px 1fr;
+        position: relative;
+        z-index: 1;
+        transition: grid-template-columns 340ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .md3-root.has-custom-bg .lyrics-pane {
+        background: color-mix(in srgb, var(--md-sys-color-surface) 74%, transparent);
+      }
+
+      .md3-root.has-custom-bg .queue-pane {
+        background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 80%, transparent);
+      }
+
+      .md3-root.has-custom-bg .bottom-panel {
+        background: color-mix(in srgb, var(--md-sys-color-surface-container) 84%, transparent);
+        backdrop-filter: blur(12px);
       }
 
       .queue-pane {
@@ -2637,7 +3176,7 @@ function getModalStyles() {
       }
 
       .md3-dialog.is-focus-mode .md3-body {
-        grid-template-columns: 0px 1fr;
+        grid-template-columns: 0px 0px 1fr;
       }
 
       .md3-dialog.is-focus-mode .queue-pane {
@@ -3796,7 +4335,7 @@ function getModalStyles() {
         font-size: var(--sl-lyric-size, 24px);
         line-height: 1.5;
         font-weight: 600;
-        color: var(--md-sys-color-on-surface-variant);
+        color: var(--sl-lyric-idle-color, var(--md-sys-color-on-surface-variant));
         opacity: 0.45;
         padding: 10px 14px;
         margin: 2px -14px;
@@ -3820,7 +4359,7 @@ function getModalStyles() {
 
       .lyric-line.is-active {
         opacity: 1;
-        color: var(--md-sys-color-primary);
+        color: var(--sl-lyric-active-color, var(--md-sys-color-primary));
         transform: scale(1.03);
       }
 
@@ -3839,7 +4378,7 @@ function getModalStyles() {
       }
 
       .lyric-line.is-active .lyric-word.is-word-done {
-        color: var(--md-sys-color-primary);
+        color: var(--sl-lyric-active-color, var(--md-sys-color-primary));
       }
 
       .lyric-roman {
@@ -4127,6 +4666,47 @@ function getModalStyles() {
         min-width: 0;
       }
 
+      @keyframes sl-vinyl-spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+
+      .bp-art-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        flex-shrink: 0;
+        margin-right: 16px;
+        transition: margin-right 180ms ease;
+      }
+
+      .bp-vinyl-disc {
+        position: absolute;
+        right: -18px;
+        width: 44px;
+        height: 44px;
+        z-index: 0;
+        pointer-events: none;
+        display: block;
+      }
+
+      .bp-vinyl-disc.is-hidden {
+        display: none;
+      }
+
+      .bp-vinyl-disc svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+        transform-origin: 50% 50%;
+        animation: sl-vinyl-spin 3.8s linear infinite;
+        animation-play-state: paused;
+      }
+
+      .bp-vinyl-disc.is-spinning svg {
+        animation-play-state: running;
+      }
+
       .bp-art-box {
         width: 48px;
         height: 48px;
@@ -4138,8 +4718,15 @@ function getModalStyles() {
         justify-content: center;
         flex-shrink: 0;
         position: relative;
+        z-index: 1;
         overflow: hidden;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+        cursor: pointer;
+        transition: transform 160ms ease;
+      }
+
+      .bp-art-box:hover {
+        transform: scale(1.04);
       }
 
       .bp-art-box svg {
@@ -5136,6 +5723,828 @@ function getModalStyles() {
           display: none;
         }
       }
+
+      .bottom-panel {
+        z-index: 1;
+      }
+
+      .custom-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 66;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 18px;
+        background: rgba(12, 10, 18, 0.76);
+        backdrop-filter: blur(8px);
+      }
+
+      .custom-overlay.is-open {
+        display: flex;
+      }
+
+      .custom-card {
+        width: 100%;
+        max-width: 960px;
+        height: min(640px, 92%);
+        border-radius: 28px;
+        background: var(--md-sys-color-surface-container-high);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .custom-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 22px;
+        border-bottom: 1px solid var(--md-sys-color-outline-variant);
+        flex-shrink: 0;
+      }
+
+      .custom-header-title {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .custom-header-title h3 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 700;
+      }
+
+      .custom-header-title span {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .custom-header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .custom-body {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 380px 1fr;
+      }
+
+      .custom-sidebar {
+        padding: 16px 18px;
+        overflow-y: auto;
+        border-right: 1px solid var(--md-sys-color-outline-variant);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .custom-section {
+        padding: 14px;
+        border-radius: 18px;
+        background: var(--md-sys-color-surface-container);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .custom-sec-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .custom-sec-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .custom-sec-sub {
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .custom-wheel-wrap {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .custom-wheel-box {
+        position: relative;
+        width: 136px;
+        height: 136px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        cursor: crosshair;
+        touch-action: none;
+        user-select: none;
+      }
+
+      .custom-wheel-box.is-small {
+        width: 118px;
+        height: 118px;
+      }
+
+      .custom-wheel-canvas {
+        width: 100%;
+        height: 100%;
+        display: block;
+        border-radius: 50%;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      }
+
+      .custom-wheel-cursor {
+        position: absolute;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        border: 2.5px solid #ffffff;
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.7);
+        transform: translate(-50%, -50%);
+        pointer-events: none;
+        left: 50%;
+        top: 50%;
+      }
+
+      .custom-wheel-info {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .custom-hex-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 8px;
+        background: var(--md-sys-color-surface-container-highest);
+        font-size: 12px;
+        font-weight: 600;
+        width: fit-content;
+      }
+
+      .custom-btn-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .custom-tonal-btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 10px;
+        border: none;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .custom-tonal-btn:hover {
+        filter: brightness(1.08);
+      }
+
+      .custom-tonal-btn.is-danger {
+        background: rgba(242, 184, 181, 0.16);
+        color: #f2b8b5;
+      }
+
+      .custom-chips-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .custom-font-chip {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .custom-font-chip.is-active {
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        border-color: transparent;
+        font-weight: 600;
+      }
+
+      .custom-bg-controls {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+
+      .custom-slider-row {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .custom-slider-head {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .custom-range {
+        width: 100%;
+        accent-color: var(--md-sys-color-primary);
+        cursor: pointer;
+      }
+
+      .custom-select {
+        height: 32px;
+        padding: 0 10px;
+        border-radius: 10px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface);
+        font-size: 12px;
+        outline: none;
+      }
+
+      .custom-url-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .custom-url-input {
+        flex: 1;
+        min-width: 0;
+        height: 32px;
+        padding: 0 10px;
+        border-radius: 10px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface);
+        font-size: 12px;
+        outline: none;
+      }
+
+      .custom-url-input:focus {
+        border-color: var(--md-sys-color-primary);
+      }
+
+      .custom-preview-col {
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        background: var(--md-sys-color-surface-container-low);
+        min-width: 0;
+      }
+
+      .custom-preview-label {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .custom-preview-stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        border-radius: 22px;
+        overflow: hidden;
+        background: var(--md-sys-color-surface);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        display: flex;
+        flex-direction: column;
+      }
+
+      .custom-preview-bg {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        background-repeat: no-repeat;
+        background-position: 50% 50%;
+        background-size: cover;
+        opacity: 0;
+      }
+
+      .custom-preview-window {
+        position: relative;
+        z-index: 1;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        padding: 16px 20px;
+        gap: 14px;
+      }
+
+      .custom-preview-stage.has-custom-bg .custom-preview-window {
+        background: color-mix(in srgb, var(--md-sys-color-surface) 74%, transparent);
+      }
+
+      .custom-preview-topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--md-sys-color-outline-variant);
+      }
+
+      .custom-preview-track {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .custom-preview-badge {
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        font-size: 11px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .custom-preview-lyrics {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      .custom-prev-line {
+        font-size: 17px;
+        font-weight: 600;
+        color: var(--sl-lyric-idle-color, var(--md-sys-color-on-surface-variant));
+        opacity: 0.45;
+      }
+
+      .custom-prev-line.is-active {
+        opacity: 1;
+        font-size: 19px;
+        color: var(--sl-lyric-active-color, var(--md-sys-color-primary));
+      }
+
+      .custom-prev-line.is-active .is-dim {
+        color: color-mix(in srgb, var(--md-sys-color-on-surface) 42%, transparent);
+      }
+
+      .custom-prev-trans {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--md-sys-color-on-surface-variant);
+        opacity: 0.85;
+      }
+
+      .custom-preview-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: var(--md-sys-color-surface-container-high);
+      }
+
+      .custom-preview-art-wrap {
+        position: relative;
+        width: 30px;
+        height: 30px;
+        margin-right: 10px;
+        flex-shrink: 0;
+      }
+
+      .custom-preview-art-box {
+        position: relative;
+        z-index: 1;
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .custom-preview-art-box svg {
+        width: 15px;
+        height: 15px;
+        fill: currentColor;
+      }
+
+      .custom-preview-vinyl {
+        position: absolute;
+        top: 1px;
+        right: -13px;
+        width: 28px;
+        height: 28px;
+        z-index: 0;
+        pointer-events: none;
+      }
+
+      .custom-preview-vinyl.is-hidden {
+        display: none;
+      }
+
+      .custom-preview-vinyl svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+        transform-origin: 50% 50%;
+        animation: sl-vinyl-spin 3.8s linear infinite;
+      }
+
+      .custom-preview-play {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .custom-preview-progress {
+        flex: 1;
+        height: 4px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-highest);
+        overflow: hidden;
+      }
+
+      .custom-preview-progress-fill {
+        width: 58%;
+        height: 100%;
+        background: var(--md-sys-color-primary);
+      }
+
+      @media (max-width: 780px) {
+        .custom-body {
+          grid-template-columns: 1fr;
+          overflow-y: auto;
+        }
+        .custom-sidebar {
+          border-right: none;
+          border-bottom: 1px solid var(--md-sys-color-outline-variant);
+          overflow-y: visible;
+        }
+        .custom-preview-stage {
+          min-height: 220px;
+        }
+      }
+
+      .lyrics-title-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .sl-like-btn {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: var(--md-sys-color-on-surface-variant);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        padding: 0;
+        transition: transform 160ms cubic-bezier(0.2, 0, 0, 1), color 160ms ease, background-color 160ms ease;
+      }
+
+      .sl-like-btn:hover {
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        transform: scale(1.08);
+      }
+
+      .sl-like-btn:active {
+        transform: scale(0.9);
+      }
+
+      .sl-like-btn.is-liked {
+        color: var(--md-sys-color-primary);
+      }
+
+      .sl-like-btn svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+      }
+
+      .sl-playlist-like-btn {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 9999px;
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container);
+        color: var(--md-sys-color-on-surface-variant);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        flex-shrink: 0;
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
+      }
+
+      .sl-playlist-like-btn:hover {
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .sl-playlist-like-btn.is-liked {
+        border-color: color-mix(in srgb, var(--md-sys-color-primary) 50%, transparent);
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+      }
+
+      .bp-like-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+        margin-left: 6px;
+      }
+
+      .cover-player-controls {
+        width: 100%;
+        max-width: 320px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 10px;
+        margin-top: 4px;
+      }
+
+      .cover-controls-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+      }
+
+      .cover-progress-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .sl-playlist-like-btn .sl-pl-like-icon {
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .sl-playlist-like-btn svg {
+        width: 14px;
+        height: 14px;
+        fill: currentColor;
+      }
+
+      .cover-showcase-pane {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 28px 24px;
+        background: color-mix(in srgb, var(--md-sys-color-surface-container-low) 78%, transparent);
+        border-right: 1px solid transparent;
+        opacity: 0;
+        transform: translateX(-22px) scale(0.96);
+        pointer-events: none;
+        transition: opacity 320ms cubic-bezier(0.2, 0, 0, 1), transform 340ms cubic-bezier(0.2, 0, 0, 1), border-color 280ms ease;
+      }
+
+      .md3-dialog.is-cover-mode .md3-body {
+        grid-template-columns: 0px 44% 1fr;
+      }
+
+      .md3-dialog.is-cover-mode .queue-pane {
+        opacity: 0;
+        border-right-color: transparent;
+        pointer-events: none;
+      }
+
+      .md3-dialog.is-cover-mode .cover-showcase-pane {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+        border-right-color: var(--md-sys-color-outline-variant);
+        pointer-events: auto;
+      }
+
+      .cover-back-btn {
+        position: absolute;
+        top: 18px;
+        left: 18px;
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background: var(--md-sys-color-surface-container-high);
+        color: var(--md-sys-color-on-surface);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: background-color 150ms ease, transform 150ms ease;
+      }
+
+      .cover-back-btn:hover {
+        background: var(--md-sys-color-secondary-container);
+        color: var(--md-sys-color-on-secondary-container);
+        transform: translateX(-2px);
+      }
+
+      .cover-back-btn svg {
+        width: 20px;
+        height: 20px;
+        fill: currentColor;
+      }
+
+      .cover-showcase-inner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        max-width: 100%;
+        gap: 20px;
+      }
+
+      .cover-art-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 46px;
+        transition: margin-right 200ms ease;
+      }
+
+      .cover-art-wrap.no-vinyl {
+        margin-right: 0;
+      }
+
+      .cover-art-box {
+        width: min(220px, 26vw);
+        height: min(220px, 26vw);
+        border-radius: 24px;
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+        z-index: 1;
+        overflow: hidden;
+        box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+      }
+
+      .cover-art-box svg {
+        width: 56px;
+        height: 56px;
+        fill: currentColor;
+      }
+
+      .cover-art-img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: none;
+      }
+
+      .cover-vinyl-disc {
+        position: absolute;
+        right: -54px;
+        width: min(204px, 24vw);
+        height: min(204px, 24vw);
+        z-index: 0;
+        pointer-events: none;
+        display: block;
+      }
+
+      .cover-vinyl-disc.is-hidden {
+        display: none;
+      }
+
+      .cover-vinyl-disc svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+        transform-origin: 50% 50%;
+        animation: sl-vinyl-spin 3.8s linear infinite;
+        animation-play-state: paused;
+      }
+
+      .cover-vinyl-disc.is-spinning svg {
+        animation-play-state: running;
+      }
+
+      .cover-meta {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        padding: 0 8px;
+      }
+
+      .cover-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 700;
+        line-height: 1.25;
+        color: var(--md-sys-color-on-surface);
+        max-width: 340px;
+        overflow-wrap: break-word;
+      }
+
+      .cover-author-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 14px;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .lyrics-header {
+        transition: max-height 300ms cubic-bezier(0.2, 0, 0, 1), opacity 240ms ease, padding 300ms cubic-bezier(0.2, 0, 0, 1), border-color 240ms ease;
+        max-height: 160px;
+      }
+
+      .md3-dialog.is-cover-mode .lyrics-header {
+        max-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        opacity: 0;
+        border-bottom-color: transparent;
+        overflow: hidden;
+        pointer-events: none;
+      }
+
+      .bottom-panel {
+        transition: max-height 320ms cubic-bezier(0.2, 0, 0, 1), opacity 240ms ease, padding 320ms cubic-bezier(0.2, 0, 0, 1), border-color 240ms ease;
+        max-height: 140px;
+      }
+
+      .md3-dialog.is-cover-mode .bottom-panel {
+        max-height: 0;
+        padding-top: 0;
+        padding-bottom: 0;
+        opacity: 0;
+        border-top-color: transparent;
+        overflow: hidden;
+        pointer-events: none;
+      }
     `;
   }
 
@@ -5161,6 +6570,7 @@ function getModalStyles() {
       <div class="md3-root" id="md3-root">
         <div class="md3-scrim" id="md3-scrim" role="dialog" aria-modal="true" aria-label="SoundLyrics">
           <div class="md3-dialog" id="md3-dialog">
+            <div class="sl-custom-bg-layer" id="custom-bg-layer"></div>
             <div class="md3-body">
               <aside class="queue-pane">
                 <div class="pane-header">
@@ -5179,6 +6589,47 @@ function getModalStyles() {
                 </div>
                 <div class="queue-list" id="queue-list"></div>
               </aside>
+
+              <section class="cover-showcase-pane" id="cover-showcase-pane" aria-label="Режим обложки">
+                <button type="button" class="cover-back-btn" id="cover-back-btn" title="Вернуться назад">${ICON_ARROW_BACK}</button>
+                <div class="cover-showcase-inner">
+                  <div class="cover-art-wrap" id="cover-art-wrap">
+                    <div class="cover-art-box">
+                      ${ICON_NOTES}
+                      <img class="cover-art-img" id="cover-art-img" alt="" />
+                    </div>
+                    <span class="cover-vinyl-disc" id="cover-vinyl-disc">${ICON_VINYL_DISC}</span>
+                  </div>
+                  <div class="cover-meta">
+                    <h2 class="cover-title" id="cover-title">—</h2>
+                    <div class="cover-author-row">
+                      <span id="cover-artist">—</span>
+                      <button type="button" class="sl-like-btn" id="cover-like-track-btn" title="Лайк трека" style="display:none;">${ICON_HEART_OUTLINE}</button>
+                      <button type="button" class="sl-playlist-like-btn" id="cover-like-playlist-btn" title="Лайк плейлиста" style="display:none;">
+                        <span class="sl-pl-like-icon">${ICON_HEART_OUTLINE}</span>
+                        <span>Плейлист</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="cover-player-controls">
+                    <div class="cover-controls-row">
+                      <button type="button" class="md3-icon-btn" id="cover-prev" title="Предыдущий трек">${ICON_PREV}</button>
+                      <button type="button" class="md3-play-fab" id="cover-play" title="Воспроизвести / Пауза">${ICON_PLAY}</button>
+                      <button type="button" class="md3-icon-btn" id="cover-next" title="Следующий трек">${ICON_NEXT}</button>
+                    </div>
+                    <div class="cover-progress-row">
+                      <span class="bp-time" id="cover-time-cur">0:00</span>
+                      <div class="bp-slider" id="cover-slider" title="Перемотать">
+                        <div class="bp-slider-track">
+                          <div class="bp-slider-fill" id="cover-slider-fill"></div>
+                        </div>
+                        <div class="bp-slider-thumb"></div>
+                      </div>
+                      <span class="bp-time" id="cover-time-dur">0:00</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
 
               <main class="lyrics-pane">
                 <div class="lyrics-header">
@@ -5282,13 +6733,23 @@ function getModalStyles() {
 
             <footer class="bottom-panel">
               <div class="bp-track">
-                <div class="bp-art-box" title="Обложка трека">
-                  ${ICON_NOTES}
-                  <img class="bp-art" id="bp-art" alt="" />
+                <div class="bp-art-wrap">
+                  <div class="bp-art-box" id="bp-art-box" title="Открыть обложку">
+                    ${ICON_NOTES}
+                    <img class="bp-art" id="bp-art" alt="" />
+                  </div>
+                  <span class="bp-vinyl-disc" id="bp-vinyl-disc">${ICON_VINYL_DISC}</span>
                 </div>
                 <div class="bp-meta">
                   <div class="bp-title" id="bp-title">—</div>
                   <div class="bp-artist" id="bp-artist">—</div>
+                </div>
+                <div class="bp-like-actions">
+                  <button type="button" class="sl-like-btn" id="bp-like-track-btn" title="Лайк трека" style="display:none;">${ICON_HEART_OUTLINE}</button>
+                  <button type="button" class="sl-playlist-like-btn" id="bp-like-playlist-btn" title="Лайк плейлиста" style="display:none;">
+                    <span class="sl-pl-like-icon">${ICON_HEART_OUTLINE}</span>
+                    <span>Плейлист</span>
+                  </button>
                 </div>
               </div>
 
@@ -5339,6 +6800,14 @@ function getModalStyles() {
 
               <div class="settings-popover" id="settings-menu" role="menu" aria-label="Настройки">
                 <div class="settings-header">Настройки</div>
+                <button class="settings-row" id="setting-custom-btn" type="button" role="menuitem">
+                  <div class="settings-row-text">
+                    <span class="settings-row-title">Кастомизация</span>
+                    <span class="settings-row-sub">Палитра темы, цвет текста, свой фон и шрифт</span>
+                  </div>
+                  <span style="font-size:14px;opacity:0.75;">→</span>
+                </button>
+                <div class="settings-divider"></div>
                 <button class="settings-row" id="setting-autocorrect-row" type="button" role="menuitemcheckbox">
                   <div class="settings-row-text">
                     <span class="settings-row-title">Авто-Корректировка</span>
@@ -5617,6 +7086,197 @@ function getModalStyles() {
                 </div>
               </div>
             </div>
+            <div class="custom-overlay" id="custom-overlay" role="dialog" aria-modal="true" aria-label="Кастомизация">
+              <div class="custom-card">
+                <div class="custom-header">
+                  <div class="custom-header-title">
+                    <h3>Кастомизация</h3>
+                    <span>Соберите свою тему, настройте цвет текста, шрифт и фон</span>
+                  </div>
+                  <div class="custom-header-actions">
+                    <button type="button" class="custom-tonal-btn" id="custom-reset-btn">Сбросить всё</button>
+                    <button type="button" class="alt-close-btn" id="custom-close-btn" title="Закрыть">✕</button>
+                  </div>
+                </div>
+                <div class="custom-body">
+                  <div class="custom-sidebar">
+                    <div class="custom-section">
+                      <div class="custom-sec-head">
+                        <div>
+                          <div class="custom-sec-title">Палитра темы</div>
+                          <div class="custom-sec-sub">Генерирует цвета всего интерфейса</div>
+                        </div>
+                        <button type="button" class="md3-switch" id="custom-theme-enable-switch" aria-label="Включить свою палитру темы"></button>
+                      </div>
+                      <div class="custom-wheel-wrap">
+                        <div class="custom-wheel-box" id="custom-theme-wheel-box">
+                          <canvas class="custom-wheel-canvas" id="custom-theme-wheel" width="136" height="136"></canvas>
+                          <div class="custom-wheel-cursor" id="custom-theme-cursor"></div>
+                        </div>
+                        <div class="custom-wheel-info">
+                          <span class="custom-sec-sub">Выбранный оттенок</span>
+                          <span class="custom-hex-pill" id="custom-theme-hex">Стандартная MD3</span>
+                          <span class="custom-sec-sub">Крутите круг — тема перестроится автоматически</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="custom-section">
+                      <div class="custom-sec-head">
+                        <div>
+                          <div class="custom-sec-title">Цвет текста песен</div>
+                          <div class="custom-sec-sub">Отдельная палитра для строк</div>
+                        </div>
+                        <button type="button" class="md3-switch" id="custom-text-enable-switch" aria-label="Включить свой цвет текста"></button>
+                      </div>
+                      <div class="custom-wheel-wrap" id="custom-text-wheel-wrap" style="display:none;">
+                        <div class="custom-wheel-box is-small" id="custom-text-wheel-box">
+                          <canvas class="custom-wheel-canvas" id="custom-text-wheel" width="118" height="118"></canvas>
+                          <div class="custom-wheel-cursor" id="custom-text-cursor"></div>
+                        </div>
+                        <div class="custom-wheel-info">
+                          <span class="custom-sec-sub">Цвет текста</span>
+                          <span class="custom-hex-pill" id="custom-text-hex">От темы</span>
+                          <div class="custom-slider-row">
+                            <div class="custom-slider-head"><span>Яркость</span></div>
+                            <input type="range" class="custom-range" id="custom-text-lightness" min="30" max="92" value="78" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="custom-section">
+                      <div class="custom-sec-head">
+                        <div>
+                          <div class="custom-sec-title">Виниловый диск</div>
+                          <div class="custom-sec-sub">Крутящаяся пластинка возле обложки</div>
+                        </div>
+                        <button type="button" class="md3-switch is-on" id="custom-vinyl-enable-switch" aria-label="Показывать виниловый диск"></button>
+                      </div>
+                      <div class="custom-sec-head">
+                        <div class="custom-sec-sub">Свой цвет серединки пластинки</div>
+                        <button type="button" class="md3-switch" id="custom-vinyl-color-switch" aria-label="Включить свой цвет пластинки"></button>
+                      </div>
+                      <div class="custom-wheel-wrap" id="custom-vinyl-wheel-wrap" style="display:none;">
+                        <div class="custom-wheel-box is-small" id="custom-vinyl-wheel-box">
+                          <canvas class="custom-wheel-canvas" id="custom-vinyl-wheel" width="118" height="118"></canvas>
+                          <div class="custom-wheel-cursor" id="custom-vinyl-cursor"></div>
+                        </div>
+                        <div class="custom-wheel-info">
+                          <span class="custom-sec-sub">Цвет пластинки</span>
+                          <span class="custom-hex-pill" id="custom-vinyl-hex">От темы</span>
+                          <div class="custom-slider-row">
+                            <div class="custom-slider-head"><span>Яркость</span></div>
+                            <input type="range" class="custom-range" id="custom-vinyl-lightness" min="30" max="88" value="58" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="custom-section">
+                      <div class="custom-sec-head">
+                        <div>
+                          <div class="custom-sec-title">Шрифт</div>
+                          <div class="custom-sec-sub">Встроенный или свой файл (.ttf, .otf, .woff2)</div>
+                        </div>
+                      </div>
+                      <div class="custom-chips-row" id="custom-font-chips">
+                        <button type="button" class="custom-font-chip is-active" data-font="system">Системный</button>
+                        <button type="button" class="custom-font-chip" data-font="inter">Inter</button>
+                        <button type="button" class="custom-font-chip" data-font="serif">Serif</button>
+                        <button type="button" class="custom-font-chip" data-font="mono">Mono</button>
+                        <button type="button" class="custom-font-chip" data-font="custom" id="custom-font-custom-btn" style="display:none;">Свой шрифт</button>
+                      </div>
+                      <div class="custom-btn-row">
+                        <input type="file" id="custom-font-file" accept=".ttf,.otf,.woff,.woff2" style="display:none;" />
+                        <button type="button" class="custom-tonal-btn" id="custom-font-upload-btn">Загрузить шрифт</button>
+                        <button type="button" class="custom-tonal-btn is-danger" id="custom-font-clear-btn" style="display:none;">Удалить</button>
+                      </div>
+                    </div>
+
+                    <div class="custom-section">
+                      <div class="custom-sec-head">
+                        <div>
+                          <div class="custom-sec-title">Кастомный фон</div>
+                          <div class="custom-sec-sub">Картинка или GIF, положение, размер, прозрачность</div>
+                        </div>
+                      </div>
+                      <div class="custom-btn-row">
+                        <input type="file" id="custom-bg-file" accept="image/*,.gif" style="display:none;" />
+                        <button type="button" class="custom-tonal-btn" id="custom-bg-upload-btn">Загрузить фон</button>
+                        <button type="button" class="custom-tonal-btn is-danger" id="custom-bg-clear-btn" style="display:none;">Удалить фон</button>
+                      </div>
+                      <div class="custom-url-row">
+                        <input type="url" class="custom-url-input" id="custom-bg-url-input" placeholder="Ссылка https://... (GIF / фото)" />
+                        <button type="button" class="custom-tonal-btn" id="custom-bg-url-apply">Ок</button>
+                      </div>
+                      <div class="custom-bg-controls" id="custom-bg-controls" style="display:none;">
+                        <div class="custom-slider-row">
+                          <div class="custom-slider-head"><span>Режим размера</span></div>
+                          <select class="custom-select" id="custom-bg-size-mode">
+                            <option value="cover">Заполнить (Cover)</option>
+                            <option value="contain">Вместить (Contain)</option>
+                            <option value="custom">Свой масштаб (%)</option>
+                          </select>
+                        </div>
+                        <div class="custom-slider-row" id="custom-bg-scale-row" style="display:none;">
+                          <div class="custom-slider-head"><span>Масштаб</span><span id="custom-bg-scale-val">100%</span></div>
+                          <input type="range" class="custom-range" id="custom-bg-scale" min="50" max="250" value="100" />
+                        </div>
+                        <div class="custom-slider-row">
+                          <div class="custom-slider-head"><span>Положение по горизонтали</span><span id="custom-bg-posx-val">50%</span></div>
+                          <input type="range" class="custom-range" id="custom-bg-posx" min="0" max="100" value="50" />
+                        </div>
+                        <div class="custom-slider-row">
+                          <div class="custom-slider-head"><span>Положение по вертикали</span><span id="custom-bg-posy-val">50%</span></div>
+                          <input type="range" class="custom-range" id="custom-bg-posy" min="0" max="100" value="50" />
+                        </div>
+                        <div class="custom-slider-row">
+                          <div class="custom-slider-head"><span>Прозрачность фона</span><span id="custom-bg-opacity-val">35%</span></div>
+                          <input type="range" class="custom-range" id="custom-bg-opacity" min="0" max="100" value="35" />
+                        </div>
+                        <div class="custom-slider-row">
+                          <div class="custom-slider-head"><span>Размытие (Blur)</span><span id="custom-bg-blur-val">6px</span></div>
+                          <input type="range" class="custom-range" id="custom-bg-blur" min="0" max="24" value="6" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="custom-preview-col">
+                    <div class="custom-preview-label">Предпросмотр</div>
+                    <div class="custom-preview-stage" id="custom-preview-stage">
+                      <div class="custom-preview-bg" id="custom-preview-bg"></div>
+                      <div class="custom-preview-window">
+                        <div class="custom-preview-topbar">
+                          <div class="custom-preview-track">
+                            <span>Hennessy &amp; Sailor Moon</span>
+                          </div>
+                          <span class="custom-preview-badge">Karaoke</span>
+                        </div>
+                        <div class="custom-preview-lyrics">
+                          <div class="custom-prev-line">I can be your savior</div>
+                          <div class="custom-prev-line is-active">
+                            Everything that <span class="is-dim">we've been through</span>
+                            <span class="custom-prev-trans">Всё, через что мы прошли</span>
+                          </div>
+                          <div class="custom-prev-line">Don't let go tonight</div>
+                        </div>
+                        <div class="custom-preview-bar">
+                          <div class="custom-preview-art-wrap">
+                            <div class="custom-preview-art-box">${ICON_NOTES}</div>
+                            <span class="custom-preview-vinyl" id="custom-preview-vinyl">${ICON_VINYL_DISC}</span>
+                          </div>
+                          <span class="custom-preview-play">▶</span>
+                          <div class="custom-preview-progress"><div class="custom-preview-progress-fill"></div></div>
+                          <span style="font-size:11px;opacity:0.75;">02:23</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -5668,7 +7328,26 @@ function getModalStyles() {
       searchTutClose: shadowRoot.getElementById('search-tut-close'),
       searchTutDone: shadowRoot.getElementById('search-tut-done'),
       lyricsScroll: shadowRoot.getElementById('lyrics-scroll'),
+      bpArtBox: shadowRoot.getElementById('bp-art-box'),
       bpArt: shadowRoot.getElementById('bp-art'),
+      coverShowcasePane: shadowRoot.getElementById('cover-showcase-pane'),
+      coverBackBtn: shadowRoot.getElementById('cover-back-btn'),
+      coverArtWrap: shadowRoot.getElementById('cover-art-wrap'),
+      coverArtImg: shadowRoot.getElementById('cover-art-img'),
+      coverVinylDisc: shadowRoot.getElementById('cover-vinyl-disc'),
+      coverTitle: shadowRoot.getElementById('cover-title'),
+      coverArtist: shadowRoot.getElementById('cover-artist'),
+      coverLikeTrackBtn: shadowRoot.getElementById('cover-like-track-btn'),
+      coverLikePlaylistBtn: shadowRoot.getElementById('cover-like-playlist-btn'),
+      coverPrev: shadowRoot.getElementById('cover-prev'),
+      coverPlay: shadowRoot.getElementById('cover-play'),
+      coverNext: shadowRoot.getElementById('cover-next'),
+      coverTimeCur: shadowRoot.getElementById('cover-time-cur'),
+      coverTimeDur: shadowRoot.getElementById('cover-time-dur'),
+      coverSlider: shadowRoot.getElementById('cover-slider'),
+      coverSliderFill: shadowRoot.getElementById('cover-slider-fill'),
+      bpLikeTrackBtn: shadowRoot.getElementById('bp-like-track-btn'),
+      bpLikePlaylistBtn: shadowRoot.getElementById('bp-like-playlist-btn'),
       bpTitle: shadowRoot.getElementById('bp-title'),
       bpArtist: shadowRoot.getElementById('bp-artist'),
       bpPrev: shadowRoot.getElementById('bp-prev'),
@@ -5706,6 +7385,55 @@ function getModalStyles() {
       discordTutPrev: shadowRoot.getElementById('discord-tut-prev'),
       discordTutNext: shadowRoot.getElementById('discord-tut-next'),
       settingDiscordTutorialBtn: shadowRoot.getElementById('setting-discord-tutorial-btn'),
+      settingCustomBtn: shadowRoot.getElementById('setting-custom-btn'),
+      customBgLayer: shadowRoot.getElementById('custom-bg-layer'),
+      customOverlay: shadowRoot.getElementById('custom-overlay'),
+      customCloseBtn: shadowRoot.getElementById('custom-close-btn'),
+      customResetBtn: shadowRoot.getElementById('custom-reset-btn'),
+      customThemeEnableSwitch: shadowRoot.getElementById('custom-theme-enable-switch'),
+      customThemeWheel: shadowRoot.getElementById('custom-theme-wheel'),
+      customThemeCursor: shadowRoot.getElementById('custom-theme-cursor'),
+      customThemeHex: shadowRoot.getElementById('custom-theme-hex'),
+      customTextEnableSwitch: shadowRoot.getElementById('custom-text-enable-switch'),
+      customTextWheelWrap: shadowRoot.getElementById('custom-text-wheel-wrap'),
+      customTextWheel: shadowRoot.getElementById('custom-text-wheel'),
+      customTextCursor: shadowRoot.getElementById('custom-text-cursor'),
+      customTextHex: shadowRoot.getElementById('custom-text-hex'),
+      customTextLightness: shadowRoot.getElementById('custom-text-lightness'),
+      customFontChips: shadowRoot.getElementById('custom-font-chips'),
+      customFontCustomBtn: shadowRoot.getElementById('custom-font-custom-btn'),
+      customFontFile: shadowRoot.getElementById('custom-font-file'),
+      customFontUploadBtn: shadowRoot.getElementById('custom-font-upload-btn'),
+      customFontClearBtn: shadowRoot.getElementById('custom-font-clear-btn'),
+      customBgFile: shadowRoot.getElementById('custom-bg-file'),
+      customBgUploadBtn: shadowRoot.getElementById('custom-bg-upload-btn'),
+      customBgClearBtn: shadowRoot.getElementById('custom-bg-clear-btn'),
+      customBgUrlInput: shadowRoot.getElementById('custom-bg-url-input'),
+      customBgUrlApply: shadowRoot.getElementById('custom-bg-url-apply'),
+      customBgControls: shadowRoot.getElementById('custom-bg-controls'),
+      customBgSizeSelect: shadowRoot.getElementById('custom-bg-size-mode'),
+      customBgScaleRow: shadowRoot.getElementById('custom-bg-scale-row'),
+      customBgScaleInput: shadowRoot.getElementById('custom-bg-scale'),
+      customBgScaleVal: shadowRoot.getElementById('custom-bg-scale-val'),
+      customBgPosXInput: shadowRoot.getElementById('custom-bg-posx'),
+      customBgPosXVal: shadowRoot.getElementById('custom-bg-posx-val'),
+      customBgPosYInput: shadowRoot.getElementById('custom-bg-posy'),
+      customBgPosYVal: shadowRoot.getElementById('custom-bg-posy-val'),
+      customBgOpacityInput: shadowRoot.getElementById('custom-bg-opacity'),
+      customBgOpacityVal: shadowRoot.getElementById('custom-bg-opacity-val'),
+      customBgBlurInput: shadowRoot.getElementById('custom-bg-blur'),
+      customBgBlurVal: shadowRoot.getElementById('custom-bg-blur-val'),
+      customPreviewStage: shadowRoot.getElementById('custom-preview-stage'),
+      customPreviewBg: shadowRoot.getElementById('custom-preview-bg'),
+      bpVinylDisc: shadowRoot.getElementById('bp-vinyl-disc'),
+      customVinylEnableSwitch: shadowRoot.getElementById('custom-vinyl-enable-switch'),
+      customVinylColorSwitch: shadowRoot.getElementById('custom-vinyl-color-switch'),
+      customVinylWheelWrap: shadowRoot.getElementById('custom-vinyl-wheel-wrap'),
+      customVinylWheel: shadowRoot.getElementById('custom-vinyl-wheel'),
+      customVinylCursor: shadowRoot.getElementById('custom-vinyl-cursor'),
+      customVinylHex: shadowRoot.getElementById('custom-vinyl-hex'),
+      customVinylLightness: shadowRoot.getElementById('custom-vinyl-lightness'),
+      customPreviewVinyl: shadowRoot.getElementById('custom-preview-vinyl'),
       settingsBtn: shadowRoot.getElementById('settings-btn'),
       settingsMenu: shadowRoot.getElementById('settings-menu'),
       settingAutocorrectRow: shadowRoot.getElementById('setting-autocorrect-row'),
@@ -5904,6 +7632,7 @@ function getModalStyles() {
       els.root.classList.toggle('theme-light', state.theme === 'light');
       chrome.storage?.local?.set({ scLyricsTheme: state.theme });
       updateSettingsSwitchesUI();
+      applyCustomizationToUI();
     };
 
     const toggleAutoCorrect = () => {
@@ -6079,7 +7808,10 @@ function getModalStyles() {
         'scLyricsDiscordTimestamps',
         'scLyricsDiscordShowLyric',
         'scLyricsDiscordTutorialSeen',
-        'scLyricsSearchTutorialSeen'
+        'scLyricsSearchTutorialSeen',
+        'scLyricsCustomTheme',
+        'scLyricsCustomBgData',
+        'scLyricsCustomFontData'
       ],
       (res) => {
         if (res?.scLyricsTheme === 'light') {
@@ -6156,6 +7888,20 @@ function getModalStyles() {
         if (typeof res?.scLyricsSearchTutorialSeen === 'boolean') {
           state.searchTutorialSeen = res.scLyricsSearchTutorialSeen;
         }
+        if (res?.scLyricsCustomTheme && typeof res.scLyricsCustomTheme === 'object') {
+          state.customTheme = { ...state.customTheme, ...res.scLyricsCustomTheme };
+        }
+        if (typeof res?.scLyricsCustomBgData === 'string') {
+          state.customBgData = res.scLyricsCustomBgData;
+        }
+        if (typeof res?.scLyricsCustomFontData === 'string' && res.scLyricsCustomFontData) {
+          state.customFontData = res.scLyricsCustomFontData;
+          loadAndRegisterCustomFont(state.customFontData).then(() => {
+            applyCustomizationToUI();
+          });
+        }
+        syncCustomizationControlsUI();
+        applyCustomizationToUI();
         updateDevDiagnosticsVisibility();
         updateSettingsSwitchesUI();
         updateSearchSourceChipsUI();
@@ -6198,7 +7944,10 @@ function getModalStyles() {
            node.classList.contains('diagnostics-drawer') ||
            node.classList.contains('search-results-list') ||
            node.classList.contains('alt-list') ||
-           node.classList.contains('settings-popover'))
+           node.classList.contains('settings-popover') ||
+           node.classList.contains('custom-sidebar') ||
+           node.classList.contains('search-tut-card') ||
+           node.classList.contains('discord-tut-card'))
       );
       if (!insideScrollable) {
         e.preventDefault();
@@ -6248,6 +7997,341 @@ function getModalStyles() {
     els.settingAutocorrectRow.addEventListener('click', toggleAutoCorrect);
     els.settingAutoscrollRow.addEventListener('click', toggleAutoScroll);
     els.settingThemeRow.addEventListener('click', toggleTheme);
+    els.settingCustomBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeSettingsMenu();
+      openCustomizationModal();
+    });
+
+    const initColorWheel = (canvasEl, cursorEl, getHsl, onPick) => {
+      if (!canvasEl) return () => {};
+      const w = canvasEl.width;
+      const h = canvasEl.height;
+      const r = w / 2;
+      const ctx = canvasEl.getContext('2d');
+      const imgData = ctx.createImageData(w, h);
+      const data = imgData.data;
+
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const dx = x - r;
+          const dy = y - r;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          const idx = (y * w + x) * 4;
+          if (dist > r) {
+            data[idx + 3] = 0;
+            continue;
+          }
+          const angle = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360;
+          const sat = Math.min(1, dist / r);
+          const l = 0.54;
+          const c = (1 - Math.abs(2 * l - 1)) * sat;
+          const hp = angle / 60;
+          const x2 = c * (1 - Math.abs((hp % 2) - 1));
+          const m = l - c / 2;
+          let rr = 0; let gg = 0; let bb = 0;
+          if (hp < 1) { rr = c; gg = x2; }
+          else if (hp < 2) { rr = x2; gg = c; }
+          else if (hp < 3) { gg = c; bb = x2; }
+          else if (hp < 4) { gg = x2; bb = c; }
+          else if (hp < 5) { rr = x2; bb = c; }
+          else { rr = c; bb = x2; }
+          data[idx] = Math.round((rr + m) * 255);
+          data[idx + 1] = Math.round((gg + m) * 255);
+          data[idx + 2] = Math.round((bb + m) * 255);
+          data[idx + 3] = dist > r - 1 ? Math.round((r - dist) * 255) : 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      const updateCursor = () => {
+        if (!cursorEl) return;
+        const { hue, sat } = getHsl();
+        const rad = (hue * Math.PI) / 180;
+        const dist = (clampNum(sat, 0, 100) / 100) * (r - 4);
+        const cx = r + Math.cos(rad) * dist;
+        const cy = r + Math.sin(rad) * dist;
+        cursorEl.style.left = `${(cx / w) * 100}%`;
+        cursorEl.style.top = `${(cy / h) * 100}%`;
+      };
+
+      const pickFromEvent = (ev) => {
+        const rect = canvasEl.getBoundingClientRect();
+        const px = ev.clientX - rect.left - rect.width / 2;
+        const py = ev.clientY - rect.top - rect.height / 2;
+        const maxR = rect.width / 2;
+        const dist = Math.min(maxR, Math.sqrt(px * px + py * py));
+        const hue = Math.round(((Math.atan2(py, px) * 180) / Math.PI + 360) % 360);
+        const sat = Math.round((dist / maxR) * 100);
+        onPick(hue, sat);
+        updateCursor();
+      };
+
+      let dragging = false;
+      canvasEl.addEventListener('pointerdown', (ev) => {
+        dragging = true;
+        canvasEl.setPointerCapture?.(ev.pointerId);
+        pickFromEvent(ev);
+      });
+      canvasEl.addEventListener('pointermove', (ev) => {
+        if (dragging) pickFromEvent(ev);
+      });
+      const stopDrag = () => { dragging = false; };
+      canvasEl.addEventListener('pointerup', stopDrag);
+      canvasEl.addEventListener('pointercancel', stopDrag);
+
+      updateCursor();
+      return updateCursor;
+    };
+
+    els._updateThemeWheelIndicator = initColorWheel(
+      els.customThemeWheel,
+      els.customThemeCursor,
+      () => ({ hue: state.customTheme.paletteHue, sat: state.customTheme.paletteSat }),
+      (hue, sat) => {
+        state.customTheme.paletteEnabled = true;
+        state.customTheme.paletteHue = hue;
+        state.customTheme.paletteSat = sat;
+        syncCustomizationControlsUI();
+        applyCustomizationToUI();
+        scheduleSaveCustomTheme();
+      }
+    );
+
+    els._updateTextWheelIndicator = initColorWheel(
+      els.customTextWheel,
+      els.customTextCursor,
+      () => ({ hue: state.customTheme.textHue, sat: state.customTheme.textSat }),
+      (hue, sat) => {
+        state.customTheme.textColorEnabled = true;
+        state.customTheme.textHue = hue;
+        state.customTheme.textSat = sat;
+        syncCustomizationControlsUI();
+        applyCustomizationToUI();
+        scheduleSaveCustomTheme();
+      }
+    );
+
+    els._updateVinylWheelIndicator = initColorWheel(
+      els.customVinylWheel,
+      els.customVinylCursor,
+      () => ({ hue: state.customTheme.vinylHue, sat: state.customTheme.vinylSat }),
+      (hue, sat) => {
+        state.customTheme.vinylColorEnabled = true;
+        state.customTheme.vinylHue = hue;
+        state.customTheme.vinylSat = sat;
+        syncCustomizationControlsUI();
+        applyCustomizationToUI();
+        scheduleSaveCustomTheme();
+      }
+    );
+
+    els.customVinylEnableSwitch?.addEventListener('click', () => {
+      state.customTheme.vinylEnabled = state.customTheme.vinylEnabled === false;
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customVinylColorSwitch?.addEventListener('click', () => {
+      state.customTheme.vinylColorEnabled = !state.customTheme.vinylColorEnabled;
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customVinylLightness?.addEventListener('input', () => {
+      state.customTheme.vinylLightness = Number(els.customVinylLightness.value);
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customCloseBtn?.addEventListener('click', closeCustomizationModal);
+    els.customOverlay?.addEventListener('click', (e) => {
+      if (e.target === els.customOverlay) closeCustomizationModal();
+    });
+
+    els.customResetBtn?.addEventListener('click', () => {
+      state.customTheme = {
+        paletteEnabled: false,
+        paletteHue: 265,
+        paletteSat: 78,
+        textColorEnabled: false,
+        textHue: 265,
+        textSat: 85,
+        textLightness: 78,
+        fontPreset: 'system',
+        customFontName: '',
+        bgSizeMode: 'cover',
+        bgScale: 100,
+        bgPosX: 50,
+        bgPosY: 50,
+        bgOpacity: 35,
+        bgBlur: 6,
+        vinylEnabled: true,
+        vinylColorEnabled: false,
+        vinylHue: 28,
+        vinylSat: 88,
+        vinylLightness: 58
+      };
+      state.customBgData = '';
+      state.customFontData = '';
+      if (isExtensionContextValid() && chrome.storage?.local) {
+        chrome.storage.local.remove(['scLyricsCustomBgData', 'scLyricsCustomFontData']);
+        chrome.storage.local.set({ scLyricsCustomTheme: state.customTheme });
+      }
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+    });
+
+    els.customThemeEnableSwitch?.addEventListener('click', () => {
+      state.customTheme.paletteEnabled = !state.customTheme.paletteEnabled;
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customTextEnableSwitch?.addEventListener('click', () => {
+      state.customTheme.textColorEnabled = !state.customTheme.textColorEnabled;
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customTextLightness?.addEventListener('input', () => {
+      state.customTheme.textLightness = Number(els.customTextLightness.value);
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customFontChips?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-font]');
+      if (!btn) return;
+      state.customTheme.fontPreset = btn.dataset.font;
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    els.customFontUploadBtn?.addEventListener('click', () => {
+      els.customFontFile?.click();
+    });
+
+    els.customFontFile?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const dataUrl = String(reader.result || '');
+        if (!dataUrl) return;
+        state.customFontData = dataUrl;
+        state.customTheme.fontPreset = 'custom';
+        state.customTheme.customFontName = file.name.replace(/\.[^.]+$/, '');
+        await loadAndRegisterCustomFont(dataUrl);
+        if (isExtensionContextValid() && chrome.storage?.local) {
+          chrome.storage.local.set({
+            scLyricsCustomFontData: dataUrl,
+            scLyricsCustomTheme: state.customTheme
+          });
+        }
+        syncCustomizationControlsUI();
+        applyCustomizationToUI();
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    els.customFontClearBtn?.addEventListener('click', () => {
+      state.customFontData = '';
+      state.customTheme.customFontName = '';
+      if (state.customTheme.fontPreset === 'custom') {
+        state.customTheme.fontPreset = 'system';
+      }
+      if (isExtensionContextValid() && chrome.storage?.local) {
+        chrome.storage.local.remove('scLyricsCustomFontData');
+        chrome.storage.local.set({ scLyricsCustomTheme: state.customTheme });
+      }
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+    });
+
+    els.customBgUploadBtn?.addEventListener('click', () => {
+      els.customBgFile?.click();
+    });
+
+    els.customBgFile?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const compressed = await compressBackgroundImageFile(file);
+        state.customBgData = compressed;
+        if (isExtensionContextValid() && chrome.storage?.local) {
+          chrome.storage.local.set({ scLyricsCustomBgData: compressed }, () => {
+            if (chrome.runtime?.lastError) {
+              showLyricsToast('Файл слишком большой для сохранения');
+            }
+          });
+        }
+        syncCustomizationControlsUI();
+        applyCustomizationToUI();
+      } catch (err) {
+        showLyricsToast(err?.message || 'Не удалось загрузить изображение');
+      }
+      e.target.value = '';
+    });
+
+    els.customBgClearBtn?.addEventListener('click', () => {
+      state.customBgData = '';
+      if (isExtensionContextValid() && chrome.storage?.local) {
+        chrome.storage.local.remove('scLyricsCustomBgData');
+      }
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+    });
+
+    const applyCustomBgUrl = () => {
+      const rawUrl = String(els.customBgUrlInput?.value || '').trim();
+      if (!rawUrl) return;
+      if (!/^https?:\/\/\S+$/i.test(rawUrl)) {
+        showLyricsToast('Укажите корректную ссылку http:// или https://');
+        return;
+      }
+      state.customBgData = rawUrl;
+      if (isExtensionContextValid() && chrome.storage?.local) {
+        chrome.storage.local.set({ scLyricsCustomBgData: rawUrl });
+      }
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+    };
+    els.customBgUrlApply?.addEventListener('click', applyCustomBgUrl);
+    els.customBgUrlInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        applyCustomBgUrl();
+      }
+    });
+
+    els.customBgSizeSelect?.addEventListener('change', () => {
+      state.customTheme.bgSizeMode = els.customBgSizeSelect.value;
+      syncCustomizationControlsUI();
+      applyCustomizationToUI();
+      scheduleSaveCustomTheme();
+    });
+
+    const bindBgSlider = (inputEl, key, valEl, suffix) => {
+      inputEl?.addEventListener('input', () => {
+        const val = Number(inputEl.value);
+        state.customTheme[key] = val;
+        if (valEl) valEl.textContent = `${val}${suffix}`;
+        applyCustomizationToUI();
+        scheduleSaveCustomTheme();
+      });
+    };
+    bindBgSlider(els.customBgScaleInput, 'bgScale', els.customBgScaleVal, '%');
+    bindBgSlider(els.customBgPosXInput, 'bgPosX', els.customBgPosXVal, '%');
+    bindBgSlider(els.customBgPosYInput, 'bgPosY', els.customBgPosYVal, '%');
+    bindBgSlider(els.customBgOpacityInput, 'bgOpacity', els.customBgOpacityVal, '%');
+    bindBgSlider(els.customBgBlurInput, 'bgBlur', els.customBgBlurVal, 'px');
     els.settingLiriqoRow.addEventListener('click', toggleUseLiriQo);
     els.settingFontSmall.addEventListener('click', () => setLyricsFontSize('small'));
     els.settingFontMedium.addEventListener('click', () => setLyricsFontSize('medium'));
@@ -6262,14 +8346,46 @@ function getModalStyles() {
     els.settingTransModeFull.addEventListener('click', () => setTranslationMode('full'));
     els.settingDevDiagRow.addEventListener('click', toggleDevDiagnostics);
     els.settingDiscordEnableRow.addEventListener('click', toggleDiscordEnabled);
+    const setCoverMode = (enabled) => {
+      state.coverMode = Boolean(enabled);
+      els.dialog?.classList.toggle('is-cover-mode', state.coverMode);
+      if (state.coverMode) {
+        closeSettingsMenu();
+        closeActionsMenu();
+      }
+    };
+    els._setCoverMode = setCoverMode;
+
+    els.bpArtBox?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setCoverMode(true);
+    });
+    els.coverBackBtn?.addEventListener('click', () => setCoverMode(false));
+    els.coverLikeTrackBtn?.addEventListener('click', () => toggleSoundCloudLike('track'));
+    els.bpLikeTrackBtn?.addEventListener('click', () => toggleSoundCloudLike('track'));
+    els.coverLikePlaylistBtn?.addEventListener('click', () => toggleSoundCloudLike('playlist'));
+    els.bpLikePlaylistBtn?.addEventListener('click', () => toggleSoundCloudLike('playlist'));
+
+    els.coverPrev?.addEventListener('click', () => els.bpPrev?.click());
+    els.coverPlay?.addEventListener('click', () => els.bpPlay?.click());
+    els.coverNext?.addEventListener('click', () => els.bpNext?.click());
+    els.coverSlider?.addEventListener('click', (e) => {
+      const rect = els.coverSlider.getBoundingClientRect();
+      if (!rect.width || !state.track.duration) return;
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      seekToSeconds(ratio * state.track.duration);
+    });
+
     els.settingDiscordRetryBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      discordErrorToastDismissed = false;
       connectAndSyncDiscordRpc(true, true);
     });
     els.discordToastRetryBtn.addEventListener('click', () => {
+      discordErrorToastDismissed = false;
       connectAndSyncDiscordRpc(true, true);
     });
-    els.discordToastCloseBtn.addEventListener('click', hideDiscordStatusToast);
+    els.discordToastCloseBtn.addEventListener('click', () => hideDiscordStatusToast(true));
     els.settingDiscordListenRow.addEventListener('click', () =>
       toggleDiscordSubOption('discordShowListenBtn', 'scLyricsDiscordListenBtn')
     );
@@ -7269,6 +9385,8 @@ function updateAutoCorrectUI() {
 
     els.bpTitle.textContent = t.title || 'Нет трека';
     els.bpArtist.textContent = t.artist || 'SoundCloud';
+    if (els.coverTitle) els.coverTitle.textContent = t.title || 'Нет трека';
+    if (els.coverArtist) els.coverArtist.textContent = t.artist || 'SoundCloud';
 
     if (t.artwork) {
       if (els.bpArt.dataset.lastSrc !== t.artwork) {
@@ -7276,20 +9394,45 @@ function updateAutoCorrectUI() {
         els.bpArt.src = t.artwork;
       }
       els.bpArt.style.display = 'block';
+      if (els.coverArtImg) {
+        if (els.coverArtImg.dataset.lastSrc !== t.artwork) {
+          els.coverArtImg.dataset.lastSrc = t.artwork;
+          els.coverArtImg.src = t.artwork;
+        }
+        els.coverArtImg.style.display = 'block';
+      }
     } else {
       els.bpArt.removeAttribute('src');
       els.bpArt.dataset.lastSrc = '';
       els.bpArt.style.display = 'none';
+      if (els.coverArtImg) {
+        els.coverArtImg.removeAttribute('src');
+        els.coverArtImg.dataset.lastSrc = '';
+        els.coverArtImg.style.display = 'none';
+      }
     }
 
     els.bpPlay.innerHTML = t.isPlaying ? ICON_PAUSE : ICON_PLAY;
     els.bpPlay.classList.toggle('is-playing', t.isPlaying);
+    if (els.coverPlay) {
+      els.coverPlay.innerHTML = t.isPlaying ? ICON_PAUSE : ICON_PLAY;
+      els.coverPlay.classList.toggle('is-playing', t.isPlaying);
+    }
+    const vinylSpin = Boolean(t.isPlaying && state.customTheme?.vinylEnabled !== false);
+    els.bpVinylDisc?.classList.toggle('is-spinning', vinylSpin);
+    els.coverVinylDisc?.classList.toggle('is-spinning', vinylSpin);
+    syncLikeButtonsUI();
 
-    els.bpTimeCur.textContent = t.timePassedText || formatTime(t.currentTime);
-    els.bpTimeDur.textContent = t.durationText || formatTime(t.duration);
+    const curText = t.timePassedText || formatTime(t.currentTime);
+    const durText = t.durationText || formatTime(t.duration);
+    els.bpTimeCur.textContent = curText;
+    els.bpTimeDur.textContent = durText;
+    if (els.coverTimeCur) els.coverTimeCur.textContent = curText;
+    if (els.coverTimeDur) els.coverTimeDur.textContent = durText;
 
     const pct = t.duration > 0 ? Math.max(0, Math.min(100, (t.currentTime / t.duration) * 100)) : 0;
     els.bpSliderFill.style.width = `${pct}%`;
+    if (els.coverSliderFill) els.coverSliderFill.style.width = `${pct}%`;
     renderVolumeUI();
   }
 
@@ -7384,6 +9527,7 @@ function openModal() {
     });
 
     container.appendChild(btn);
+    syncSiteVinylDisc();
   }
 
 function syncPlayerState() {
@@ -7497,6 +9641,7 @@ function syncPlayerState() {
     if (state.discordEnabled) {
       syncDiscordActivityIfNeeded(false);
     }
+    syncSiteVinylDisc();
   }
 
   function handleModalHotkey(detail) {
@@ -7594,6 +9739,10 @@ function syncPlayerState() {
 
     const handleEscapePress = () => {
       if (!state.isOpen) return;
+      if (state.customOverlayOpen) {
+        closeCustomizationModal();
+        return;
+      }
       if (state.searchTutorialOpen) {
         closeSearchTutorial();
         return;
@@ -7608,6 +9757,10 @@ function syncPlayerState() {
       }
       if (state.settingsOpen && els._closeSettingsMenu) {
         els._closeSettingsMenu();
+        return;
+      }
+      if (state.coverMode && els._setCoverMode) {
+        els._setCoverMode(false);
         return;
       }
       closeModal();

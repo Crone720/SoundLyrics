@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SoundLyrics — MD3 Lyrics & Queue for SoundCloud",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Adds a Material Design 3 lyrics & queue modal to SoundCloud powered by LRCLIB and intelligent DSP audio synchronization.",
   "permissions": [
     "storage",

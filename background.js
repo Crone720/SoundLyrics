@@ -966,6 +966,7 @@ async function connectDiscordRpc({ clientId = '', force = false } = {}) {
 }
 
 const DEFAULT_SOUNDCLOUD_ICON_URL = 'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/icons/soundcloud_md3.png';
+const DEFAULT_VINYL_ICON_URL = 'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/icons/vinyl_disc.png';
 
 function buildDiscordActivity(payload = {}) {
   if (payload.mode === 'browsing' && payload.pageActivity) {
@@ -1010,6 +1011,10 @@ function buildDiscordActivity(payload = {}) {
   if (payload.showLyricLine && payload.lyricLine) {
     assets.large_text = String(payload.lyricLine).trim().slice(0, 128);
   }
+  if (payload.playlist && payload.playlist.title) {
+    assets.small_image = DEFAULT_VINYL_ICON_URL;
+    assets.small_text = `Плейлист: ${String(payload.playlist.title).trim()}`.slice(0, 128);
+  }
 
   const activity = {
     type: 2,
@@ -1028,9 +1033,20 @@ function buildDiscordActivity(payload = {}) {
     };
   }
 
+  let listenUrl = trackUrl;
+  if (listenUrl && payload.playlist && payload.playlist.url) {
+    try {
+      const plPath = new URL(payload.playlist.url).pathname.replace(/^\/+|\/+$/g, '');
+      if (plPath && !/[?&]in=/i.test(listenUrl)) {
+        listenUrl += (listenUrl.includes('?') ? '&' : '?') + `in=${plPath}`;
+      }
+    } catch {
+    }
+  }
+
   const buttons = [];
-  if (payload.showListenBtn !== false && /^https?:\/\//i.test(trackUrl)) {
-    buttons.push({ label: 'Слушать на SoundCloud', url: trackUrl });
+  if (payload.showListenBtn !== false && /^https?:\/\//i.test(listenUrl)) {
+    buttons.push({ label: 'Слушать на SoundCloud', url: listenUrl });
   }
   if (payload.showProjectBtn !== false) {
     buttons.push({ label: 'SoundLyrics', url: PROJECT_GITHUB_URL });
