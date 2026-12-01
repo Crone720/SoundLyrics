@@ -106,7 +106,13 @@ nano .env
 - `MYSQL_PASSWORD` — пароль пользователя `soundlyrics`
 - `PUBLIC_API_URL` — ваш домен (например, `https://api.example.com`)
 
-> Для работы Inline Mode включите в `@BotFather`: **Bot Settings → Inline Mode → Turn on** и **Inline Feedback → 100%**.
+> [!IMPORTANT]
+> **Обязательно для работы Inline Mode (`@ваш_бот <песня / ссылка>`):**
+> Откройте `@BotFather` → `/mybots` → ваш бот → **Bot Settings**:
+> 1. **Inline Mode** → **Turn on**
+> 2. **Inline Feedback** → выберите **`100%`**
+>
+> Без включения **Inline Feedback = 100%** Telegram не отправляет боту событие `chosen_inline_result`, и бот не сможет заменить заглушку загрузки на скачанный трек.
 
 ### 4. Nginx + HTTPS (Let's Encrypt)
 

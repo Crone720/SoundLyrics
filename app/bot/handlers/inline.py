@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import html
 import logging
+import tempfile
+from pathlib import Path
 
 from aiogram import Bot, Router
 from aiogram.types import (
@@ -14,6 +17,7 @@ from aiogram.types import (
     InlineKeyboardMarkup,
     InlineQuery,
     InlineQueryResultArticle,
+    InlineQueryResultCachedAudio,
     InputMediaAudio,
     InputTextMessageContent,
 )
@@ -25,6 +29,9 @@ from app.services.lyrics import download_cover_bytes, fetch_soundcloud_oembed_co
 
 logger = logging.getLogger("soundlyrics_bot.inline")
 router = Router(name="inline")
+
+_placeholder_audio_file_id: str | None = None
+_placeholder_lock = asyncio.Lock()
 
 
 def _channel_keyboard(settings: Settings) -> InlineKeyboardMarkup:
@@ -42,9 +49,70 @@ def _channel_keyboard(settings: Settings) -> InlineKeyboardMarkup:
     )
 
 
+async def _get_placeholder_audio_file_id(bot: Bot, settings: Settings, fallback_user_id: int) -> str | None:
+    """Create and cache a tiny 1-second silent MP3 file_id so editMessageMedia can swap it."""
+    global _placeholder_audio_file_id
+    if _placeholder_audio_file_id:
+        return _placeholder_audio_file_id
+
+    async with _placeholder_lock:
+        if _placeholder_audio_file_id:
+            return _placeholder_audio_file_id
+
+        with tempfile.TemporaryDirectory(prefix="sl_ph_") as tmp:
+            out_path = Path(tmp) / "loading.mp3"
+            proc = await asyncio.create_subprocess_exec(
+                "ffmpeg",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "anullsrc=r=44100:cl=mono",
+                "-t",
+                "1",
+                "-b:a",
+                "32k",
+                str(out_path),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await proc.wait()
+            if not out_path.exists():
+                return None
+            silent_bytes = out_path.read_bytes()
+
+        candidate_chats = list(settings.admin_ids_set)
+        if fallback_user_id not in candidate_chats:
+            candidate_chats.append(fallback_user_id)
+
+        for chat_id in candidate_chats:
+            try:
+                sent = await bot.send_audio(
+                    chat_id=chat_id,
+                    audio=BufferedInputFile(silent_bytes, filename="loading.mp3"),
+                    title="Загрузка трека...",
+                    performer="SoundLyrics",
+                    duration=1,
+                    disable_notification=True,
+                )
+                fid = sent.audio.file_id if sent.audio else ""
+                try:
+                    await bot.delete_message(chat_id=chat_id, message_id=sent.message_id)
+                except Exception:
+                    pass
+                if fid:
+                    _placeholder_audio_file_id = fid
+                    logger.info("Cached inline placeholder audio file_id")
+                    return fid
+            except Exception as exc:
+                logger.warning("Placeholder upload failed for chat %s: %s", chat_id, exc)
+                continue
+        return None
+
+
 @router.inline_query()
-async def on_inline_query(inline_query: InlineQuery, settings: Settings) -> None:
-    """Return an instant loading placeholder article for any song query or URL."""
+async def on_inline_query(inline_query: InlineQuery, bot: Bot, settings: Settings) -> None:
+    """Return an instant audio placeholder result that swaps into the real track."""
     query = (inline_query.query or "").strip()
     if not query:
         results = [
@@ -65,17 +133,29 @@ async def on_inline_query(inline_query: InlineQuery, settings: Settings) -> None
         return
 
     res_id = hashlib.md5(query.encode("utf-8")).hexdigest()[:24]
-    results = [
-        InlineQueryResultArticle(
-            id=res_id,
-            title=f"🎵 Отправить: {query[:64]}",
-            description="Нажмите, чтобы загрузить и отправить трек в этот чат",
-            input_message_content=InputTextMessageContent(
-                message_text=f"⏳ Загружаю песню: <b>{html.escape(query[:120])}</b>..."
-            ),
-            reply_markup=_channel_keyboard(settings),
-        )
-    ]
+    ph_file_id = await _get_placeholder_audio_file_id(bot, settings, inline_query.from_user.id)
+
+    if ph_file_id:
+        results = [
+            InlineQueryResultCachedAudio(
+                id=res_id,
+                audio_file_id=ph_file_id,
+                caption=f"⏳ Загружаю песню: <b>{html.escape(query[:120])}</b>...",
+                reply_markup=_channel_keyboard(settings),
+            )
+        ]
+    else:
+        results = [
+            InlineQueryResultArticle(
+                id=res_id,
+                title=f"🎵 Отправить: {query[:64]}",
+                description="Нажмите, чтобы загрузить и отправить трек",
+                input_message_content=InputTextMessageContent(
+                    message_text=f"⏳ Загружаю песню: <b>{html.escape(query[:120])}</b>..."
+                ),
+                reply_markup=_channel_keyboard(settings),
+            )
+        ]
     await inline_query.answer(results, cache_time=0, is_personal=True)
 
 
@@ -128,9 +208,15 @@ async def on_chosen_inline_result(
     repo: UserRepository,
     settings: Settings,
 ) -> None:
-    """Download the requested song and replace the placeholder inline message with audio."""
+    """Download the requested song and replace the placeholder inline audio with real audio."""
     inline_message_id = chosen.inline_message_id
     query = (chosen.query or "").strip()
+    logger.info(
+        "chosen_inline_result: user=%s inline_id=%s query=%r",
+        chosen.from_user.id if chosen.from_user else None,
+        inline_message_id,
+        query,
+    )
     if not inline_message_id or not query or chosen.result_id == "empty_hint":
         return
 
@@ -181,10 +267,17 @@ async def on_chosen_inline_result(
     except Exception as exc:
         logger.warning("Inline download failed for %r: %s", query, exc)
         try:
-            await bot.edit_message_text(
+            await bot.edit_message_caption(
                 inline_message_id=inline_message_id,
-                text=f"❌ Не удалось загрузить трек: {html.escape(str(exc))}",
+                caption=f"❌ Не удалось загрузить трек: {html.escape(str(exc))}",
                 reply_markup=_channel_keyboard(settings),
             )
         except Exception:
-            pass
+            try:
+                await bot.edit_message_text(
+                    inline_message_id=inline_message_id,
+                    text=f"❌ Не удалось загрузить трек: {html.escape(str(exc))}",
+                    reply_markup=_channel_keyboard(settings),
+                )
+            except Exception:
+                pass
