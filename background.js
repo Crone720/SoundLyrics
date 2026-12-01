@@ -1182,8 +1182,219 @@ async function checkManifestUpdate({ force = false } = {}) {
   return result;
 }
 
+const ADBLOCK_RULESET_ID = 'sc_adblock_rules';
+const ADBLOCK_STORAGE_KEY = 'scLyricsAdblockEnabled';
+const DEFAULT_TELEGRAM_API_BASE = 'https://scapi.runs-at.dev';
+const EXPECTED_BACKEND_VIA = 'Soundlyrics Dev Backend';
+
+function normalizeApiBaseUrl(raw) {
+  let s = String(raw || '').trim();
+  if (!s) return '';
+  if (!/^https?:\/\//i.test(s)) {
+    s = `https://${s}`;
+  }
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+    return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
+async function getConfiguredTelegramApiBase() {
+  try {
+    const stored = await chrome.storage.local.get(['scLyricsTelegramApiBase']);
+    const custom = normalizeApiBaseUrl(stored?.scLyricsTelegramApiBase || '');
+    return custom || DEFAULT_TELEGRAM_API_BASE;
+  } catch {
+    return DEFAULT_TELEGRAM_API_BASE;
+  }
+}
+
+async function checkCustomTelegramApi(rawUrl) {
+  const apiBase = normalizeApiBaseUrl(rawUrl);
+  if (!apiBase) {
+    return { ok: false, error: 'Укажите корректный URL сервера (например, https://api.example.com)' };
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const res = await fetch(`${apiBase}/v1/health`, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' },
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return { ok: false, error: `Сервер вернул HTTP ${res.status}`, needsReload: false };
+    }
+    const data = await res.json().catch(() => null);
+    if (
+      !data ||
+      data.status !== 'ok' ||
+      data.via !== EXPECTED_BACKEND_VIA ||
+      typeof data.usernamebot !== 'string' ||
+      !data.usernamebot.trim()
+    ) {
+      return {
+        ok: false,
+        error: 'Ответ /v1/health не соответствует Soundlyrics Dev Backend',
+        needsReload: false
+      };
+    }
+    return {
+      ok: true,
+      apiBase,
+      via: data.via,
+      usernamebot: data.usernamebot.trim().replace(/^@+/, '')
+    };
+  } catch (err) {
+    clearTimeout(timer);
+    if (err?.name === 'AbortError') {
+      return { ok: false, error: 'Превышено время ожидания /v1/health', needsReload: false };
+    }
+    return {
+      ok: false,
+      error: 'Нет доступа к серверу. Проверьте URL или обновите расширение после добавления домена.',
+      needsReload: true
+    };
+  }
+}
+
+async function callTelegramApi(path, body = {}, timeoutMs = 90000) {
+  const apiBase = await getConfiguredTelegramApiBase();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${apiBase}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      data = null;
+    }
+    if (!res.ok) {
+      const detail = data?.detail || data?.error || `HTTP ${res.status}`;
+      return { ok: false, status: res.status, error: String(detail) };
+    }
+    return { ok: true, ...(data || {}) };
+  } catch (err) {
+    clearTimeout(timer);
+    if (err?.name === 'AbortError') {
+      return { ok: false, error: 'Превышено время ожидания сервера' };
+    }
+    return { ok: false, error: err?.message || 'Ошибка соединения с сервером Telegram' };
+  }
+}
+
+async function applyAdblockRuleset(enabled) {
+  const isEnabled = enabled !== false;
+  if (!chrome.declarativeNetRequest?.updateEnabledRulesets) {
+    return { ok: false, enabled: isEnabled, error: 'declarativeNetRequest unavailable' };
+  }
+  try {
+    await chrome.declarativeNetRequest.updateEnabledRulesets(
+      isEnabled
+        ? { enableRulesetIds: [ADBLOCK_RULESET_ID], disableRulesetIds: [] }
+        : { enableRulesetIds: [], disableRulesetIds: [ADBLOCK_RULESET_ID] }
+    );
+    return { ok: true, enabled: isEnabled };
+  } catch (err) {
+    return { ok: false, enabled: isEnabled, error: err?.message || 'Failed to update ruleset' };
+  }
+}
+
+async function syncAdblockFromStorage() {
+  try {
+    const stored = await chrome.storage.local.get([ADBLOCK_STORAGE_KEY]);
+    const enabled = typeof stored?.[ADBLOCK_STORAGE_KEY] === 'boolean' ? stored[ADBLOCK_STORAGE_KEY] : true;
+    return await applyAdblockRuleset(enabled);
+  } catch {
+    return { ok: false, enabled: true };
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  syncAdblockFromStorage();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  syncAdblockFromStorage();
+});
+
+syncAdblockFromStorage();
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type || message.target === 'offscreen') return false;
+
+  if (message.type === 'SET_ADBLOCK_ENABLED') {
+    const enabled = message.payload?.enabled !== false;
+    chrome.storage.local
+      .set({ [ADBLOCK_STORAGE_KEY]: enabled })
+      .catch(() => {})
+      .then(() => applyAdblockRuleset(enabled))
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, enabled }));
+    return true;
+  }
+
+  if (message.type === 'GET_ADBLOCK_STATUS') {
+    syncAdblockFromStorage()
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, enabled: true }));
+    return true;
+  }
+
+  if (message.type === 'TELEGRAM_WELCOME') {
+    callTelegramApi('/v1/welcome', { token: String(message.payload?.token || '').trim() }, 15000)
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, error: 'Ошибка проверки токена' }));
+    return true;
+  }
+
+  if (message.type === 'TELEGRAM_CHECK_API') {
+    checkCustomTelegramApi(message.payload?.url || '')
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, error: 'Ошибка проверки API сервера' }));
+    return true;
+  }
+
+  if (message.type === 'OPEN_EXTENSIONS_PAGE') {
+    const targetUrl = String(message.payload?.url || 'chrome://extensions');
+    try {
+      chrome.tabs.create({ url: targetUrl }, () => {
+        sendResponse({ ok: !chrome.runtime.lastError });
+      });
+    } catch {
+      sendResponse({ ok: false });
+    }
+    return true;
+  }
+
+  if (message.type === 'TELEGRAM_SEND_MUSIC') {
+    callTelegramApi('/v1/sendMusic', message.payload || {}, 120000)
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, error: 'Ошибка отправки трека' }));
+    return true;
+  }
+
+  if (message.type === 'TELEGRAM_SEND_LYRICS') {
+    callTelegramApi('/v1/sendLyrics', message.payload || {}, 30000)
+      .then(sendResponse)
+      .catch(() => sendResponse({ ok: false, error: 'Ошибка отправки текста' }));
+    return true;
+  }
 
   if (message.type === 'CHECK_UPDATE') {
     checkManifestUpdate(message.payload || {})

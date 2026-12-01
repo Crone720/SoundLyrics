@@ -117,3 +117,56 @@ body.sc-lyrics-scroll-lock .l-container {
 .sl-site-vinyl.is-spinning svg {
   animation-play-state: running;
 }
+
+html.sc-lyrics-adblock-on .l-ad,
+html.sc-lyrics-adblock-on .ad-slot,
+html.sc-lyrics-adblock-on .adSlot,
+html.sc-lyrics-adblock-on .adContainer,
+html.sc-lyrics-adblock-on .ad-container,
+html.sc-lyrics-adblock-on .adWrapper,
+html.sc-lyrics-adblock-on .ad-wrapper,
+html.sc-lyrics-adblock-on .visualAd,
+html.sc-lyrics-adblock-on .visualAdContainer,
+html.sc-lyrics-adblock-on .audioAd,
+html.sc-lyrics-adblock-on .audibleAd,
+html.sc-lyrics-adblock-on .audible-ad-container,
+html.sc-lyrics-adblock-on .m-ad,
+html.sc-lyrics-adblock-on .m-ads,
+html.sc-lyrics-adblock-on .streamSidebar__ad,
+html.sc-lyrics-adblock-on .sidebarModule.ad,
+html.sc-lyrics-adblock-on .l-sidebar-right .ad,
+html.sc-lyrics-adblock-on .l-listen-wrapper .ad,
+html.sc-lyrics-adblock-on [id^="google_ads_iframe"],
+html.sc-lyrics-adblock-on [id*="div-gpt-ad"],
+html.sc-lyrics-adblock-on [id*="ad-slot"],
+html.sc-lyrics-adblock-on [data-ad-slot],
+html.sc-lyrics-adblock-on iframe[src*="doubleclick.net"],
+html.sc-lyrics-adblock-on iframe[src*="googlesyndication.com"],
+html.sc-lyrics-adblock-on iframe[src*="amazon-adsystem.com"],
+html.sc-lyrics-adblock-on iframe[src*="adnxs.com"],
+html.sc-lyrics-adblock-on .header__upsellWrapper,
+html.sc-lyrics-adblock-on .header__proUpsell,
+html.sc-lyrics-adblock-on .upsell,
+html.sc-lyrics-adblock-on .upsell-banner,
+html.sc-lyrics-adblock-on .goUpsell,
+html.sc-lyrics-adblock-on .goPlusUpsell,
+html.sc-lyrics-adblock-on .trackUpsell,
+html.sc-lyrics-adblock-on .m-upsell,
+html.sc-lyrics-adblock-on .l-listen-announcement,
+html.sc-lyrics-adblock-on .l-listen-hero-upsell,
+html.sc-lyrics-adblock-on .sidebarHeader__upsell,
+html.sc-lyrics-adblock-on .promoted-track,
+html.sc-lyrics-adblock-on .soundList__item:has(.sc-promoted-icon),
+html.sc-lyrics-adblock-on .soundList__item:has(.promotedBadge),
+html.sc-lyrics-adblock-on .l-sidebar-right .sidebarModule:has([id^="google_ads_iframe"]),
+html.sc-lyrics-adblock-on .l-sidebar-right .sidebarModule:has([id*="div-gpt-ad"]),
+html.sc-lyrics-adblock-on .l-sidebar-right .sidebarModule:has(iframe[src*="doubleclick.net"]) {
+  display: none !important;
+  visibility: hidden !important;
+  height: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+}

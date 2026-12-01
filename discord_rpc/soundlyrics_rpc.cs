@@ -36,7 +36,7 @@ namespace SoundLyricsRpc {
     private static string _lastConnectError = "";
 
     private const string HostName = "com.crone720.soundlyrics_rpc";
-    private const string RpcVersion = "1.0.2";
+    private const string RpcVersion = "1.0.3";
     private const string ReleasesApiUrl = "https://api.github.com/repos/Crone720/SoundLyrics/releases/latest";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]

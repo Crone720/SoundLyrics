@@ -30,6 +30,10 @@
   const ICON_VOLUME_HIGH = `<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>`;
   const ICON_VOLUME_LOW = `<svg viewBox="0 0 24 24"><path d="M18.5 12A4.5 4.5 0 0 0 16 7.97v8.05c1.48-.73 2.5-2.25 2.5-4.02zM5 9v6h4l5 5V4L9 9H5z"/></svg>`;
   const ICON_VOLUME_MUTE = `<svg viewBox="0 0 24 24"><path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.796 8.796 0 0 0 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a8.99 8.99 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/></svg>`;
+  const ICON_TELEGRAM = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>`;
+  const DEFAULT_TELEGRAM_API_BASE = 'https://scapi.runs-at.dev';
+  const DEFAULT_TELEGRAM_BOT_USERNAME = 'soundlyrics_ai';
+  const TELEGRAM_BOT_CONNECT_URL = `https://t.me/${DEFAULT_TELEGRAM_BOT_USERNAME}?start=connect`;
   const FALLBACK_TRANSLATE_ICON_SVG = `<svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g class="trans-layer-outline"><path d="M8.65 13.3H2.15C1.4 13.3.78 12.68.78 11.93V5.07C.78 4.32 1.4 3.7 2.15 3.7h6.9c.75 0 1.37.62 1.37 1.37v3.58" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M4.75 5.1h1.52l2.13 6.3H6.96l-.48-1.55H4.53l-.48 1.55H2.6L4.75 5.1zm.2 3.55h1.1l-.55-1.78-.55 1.78z" fill="currentColor" fill-rule="evenodd"/><rect x="8.65" y="8.65" width="9.7" height="9.7" rx="1.65" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M17.25 13v-1.08h-3.17V9.75h-1.16v2.17H9.75V13h1.28c.11.85.56 1.85 1.28 2.62-.87.36-1.89.62-2.31.62-.01.02.22.97.2 1.46.84 0 2.21-.5 3.28-1.15 1.09.65 2.48 1.15 3.34 1.15-.02-.49.2-1.44.2-1.46-.43 0-1.49-.27-2.38-.63.7-.77 1.14-1.77 1.25-2.61h1.36zm-3.81 1.93c-.5-.46-.85-1.13-1.01-1.93h2.09c-.17.8-.51 1.47-1 1.93l-.04.03s-.03-.02-.04-.03z" fill="currentColor" fill-rule="evenodd"/></g><g class="trans-layer-filled"><path d="M11 7H9.49c-.63 0-1.25.3-1.59.7L7 5H4.13l-2.39 7h1.69l.74-2H7v4H2c-1.1 0-2-.9-2-2V5c0-1.1.9-2 2-2h7c1.1 0 2 .9 2 2v2zM6.51 9H4.49l1-2.93zM10 8h7c1.1 0 2 .9 2 2v7c0 1.1-.9 2-2 2h-7c-1.1 0-2-.9-2-2v-7c0-1.1.9-2 2-2zm7.25 5v-1.08h-3.17V9.75h-1.16v2.17H9.75V13h1.28c.11.85.56 1.85 1.28 2.62-.87.36-1.89.62-2.31.62-.01.02.22.97.2 1.46.84 0 2.21-.5 3.28-1.15 1.09.65 2.48 1.15 3.34 1.15-.02-.49.2-1.44.2-1.46-.43 0-1.49-.27-2.38-.63.7-.77 1.14-1.77 1.25-2.61h1.36zm-3.81 1.93c-.5-.46-.85-1.13-1.01-1.93h2.09c-.17.8-.51 1.47-1 1.93l-.04.03s-.03-.02-.04-.03z" fill="currentColor"/></g></svg>`;
 
   const SyncEngine = window.SoundLyricsSyncEngine;
@@ -42,6 +46,7 @@
     settingsOpen: false,
     devDiagnosticsEnabled: false,
     useLiriQoFallback: true,
+    adblockEnabled: true,
     searchSource: 'all',
     translationEnabled: false,
     translationLang: 'auto',
@@ -60,6 +65,20 @@
     discordTutorialSeen: false,
     discordTutorialOpen: false,
     discordTutorialStep: 0,
+    telegramToken: '',
+    telegramConnected: false,
+    telegramUsername: '',
+    telegramApiBase: DEFAULT_TELEGRAM_API_BASE,
+    telegramBotUsername: DEFAULT_TELEGRAM_BOT_USERNAME,
+    telegramConnecting: false,
+    telegramSending: false,
+    telegramError: '',
+    telegramMenuOpen: false,
+    customApiOpen: false,
+    customApiChecking: false,
+    customApiPendingUrl: '',
+    customApiStatusText: '',
+    customApiStatusKind: '',
     searchTutorialSeen: false,
     searchTutorialOpen: false,
     lastSearchQuery: '',
@@ -493,6 +512,23 @@ function extractBgUrl(rootEl) {
       window.removeEventListener('sc-lyrics-res', onRes);
     }
     return result;
+  }
+
+  function applyAdblockState(enabled, { notifyBackground = false } = {}) {
+    const isEnabled = enabled !== false;
+    state.adblockEnabled = isEnabled;
+    if (document.documentElement) {
+      document.documentElement.classList.toggle('sc-lyrics-adblock-on', isEnabled);
+    }
+    callBridge('SET_ADBLOCK', { enabled: isEnabled });
+    if (notifyBackground && isExtensionContextValid() && chrome.runtime?.sendMessage) {
+      try {
+        chrome.runtime.sendMessage({ type: 'SET_ADBLOCK_ENABLED', payload: { enabled: isEnabled } }, () => {
+          void chrome.runtime.lastError;
+        });
+      } catch {
+      }
+    }
   }
 
   function getInterpolatedCurrentTime() {
@@ -5487,6 +5523,390 @@ function getModalStyles() {
         pointer-events: auto;
       }
 
+      .tg-send-popover {
+        position: absolute;
+        right: 92px;
+        bottom: calc(100% + 12px);
+        width: 304px;
+        padding: 14px;
+        border-radius: 22px;
+        background: var(--md-sys-color-surface-container-high);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+        z-index: 36;
+        opacity: 0;
+        transform: translateY(10px) scale(0.96);
+        pointer-events: none;
+        transition: opacity 180ms cubic-bezier(0.2, 0, 0, 1),
+                    transform 220ms cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      .tg-send-popover.is-open {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+
+      .tg-send-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .tg-send-title-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .tg-send-title-wrap svg {
+        width: 16px;
+        height: 16px;
+        fill: var(--md-sys-color-primary);
+        flex-shrink: 0;
+      }
+
+      .tg-hero-btn {
+        width: 100%;
+        padding: 12px 14px;
+        border-radius: 16px;
+        border: none;
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        cursor: pointer;
+        text-align: left;
+        transition: filter 150ms ease, transform 140ms ease, opacity 150ms ease;
+      }
+
+      .tg-hero-btn:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+
+      .tg-hero-btn:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      .tg-hero-btn:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+
+      .tg-hero-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 12px;
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .tg-hero-icon svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+      }
+
+      .tg-hero-text {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+        flex: 1;
+      }
+
+      .tg-hero-title {
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .tg-hero-sub {
+        font-size: 11px;
+        opacity: 0.8;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tg-section-label {
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--md-sys-color-on-surface-variant);
+        margin: 12px 2px 8px;
+      }
+
+      .tg-lyrics-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .tg-grid-card {
+        border: 1px solid var(--md-sys-color-outline-variant);
+        background: var(--md-sys-color-surface-container);
+        color: var(--md-sys-color-on-surface);
+        border-radius: 14px;
+        padding: 10px 11px;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 5px;
+        cursor: pointer;
+        text-align: left;
+        transition: background-color 150ms ease, border-color 150ms ease, transform 140ms ease, opacity 150ms ease;
+      }
+
+      .tg-grid-card:hover:not(:disabled) {
+        background: var(--md-sys-color-surface-container-highest);
+        border-color: var(--md-sys-color-primary);
+      }
+
+      .tg-grid-card:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+
+      .tg-grid-card:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+
+      .tg-grid-card-top {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .tg-grid-card-top svg {
+        width: 15px;
+        height: 15px;
+        fill: var(--md-sys-color-primary);
+        flex-shrink: 0;
+      }
+
+      .tg-format-pill {
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        padding: 2px 6px;
+        border-radius: 9999px;
+        background: var(--md-sys-color-surface-container-highest);
+        color: var(--md-sys-color-on-surface-variant);
+        text-transform: uppercase;
+      }
+
+      .tg-grid-card-title {
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+
+      .tg-grid-card-sub {
+        font-size: 11px;
+        color: var(--md-sys-color-on-surface-variant);
+        line-height: 1.2;
+      }
+
+      .tg-send-connect-cta {
+        margin-bottom: 10px;
+        padding: 11px 14px;
+        border-radius: 14px;
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        border: none;
+        width: 100%;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+        transition: filter 150ms ease;
+      }
+
+      .tg-send-connect-cta:hover {
+        filter: brightness(1.08);
+      }
+
+      .tg-settings-card {
+        margin: 4px 14px 6px;
+        padding: 12px;
+        border-radius: 16px;
+        background: var(--md-sys-color-surface-container);
+        border: 1px solid var(--md-sys-color-outline-variant);
+      }
+
+      .tg-settings-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .tg-primary-btn {
+        flex: 1;
+        height: 32px;
+        padding: 0 14px;
+        border-radius: 9999px;
+        border: none;
+        background: var(--md-sys-color-primary);
+        color: var(--md-sys-color-on-primary);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: filter 150ms ease, opacity 150ms ease;
+      }
+
+      .tg-primary-btn:hover:not(:disabled) {
+        filter: brightness(1.08);
+      }
+
+      .tg-primary-btn:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      .tg-bot-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        width: 100%;
+        height: 34px;
+        margin-bottom: 10px;
+        border-radius: 12px;
+        border: none;
+        background: var(--md-sys-color-primary-container);
+        color: var(--md-sys-color-on-primary-container);
+        font-size: 12px;
+        font-weight: 600;
+        text-decoration: none;
+        box-sizing: border-box;
+        transition: filter 150ms ease;
+      }
+
+      .tg-bot-link svg {
+        width: 14px;
+        height: 14px;
+        fill: currentColor;
+        flex-shrink: 0;
+      }
+
+      .tg-bot-link:hover {
+        filter: brightness(1.08);
+      }
+
+      .tg-custom-api-textlink {
+        display: inline-block;
+        margin-top: 8px;
+        font-size: 11px;
+        color: var(--md-sys-color-primary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
+        opacity: 0.9;
+      }
+
+      .tg-custom-api-textlink:hover {
+        opacity: 1;
+      }
+
+      .tg-api-overlay {
+        position: absolute;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.62);
+        backdrop-filter: blur(6px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 65;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+      }
+
+      .tg-api-overlay.is-open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .tg-api-card {
+        width: min(420px, calc(100% - 32px));
+        border-radius: 22px;
+        padding: 18px 20px;
+        background: var(--md-sys-color-surface-container-high);
+        border: 1px solid var(--md-sys-color-outline-variant);
+        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .tg-api-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .tg-api-heading {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface);
+      }
+
+      .tg-api-desc {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--md-sys-color-on-surface-variant);
+      }
+
+      .tg-api-status {
+        font-size: 12px;
+        line-height: 1.4;
+        padding: 9px 12px;
+        border-radius: 12px;
+        background: var(--md-sys-color-surface-container);
+        color: var(--md-sys-color-on-surface-variant);
+        display: none;
+      }
+
+      .tg-api-status.is-visible {
+        display: block;
+      }
+
+      .tg-api-status.is-ok {
+        color: #86efac;
+        border: 1px solid rgba(134, 239, 172, 0.3);
+      }
+
+      .tg-api-status.is-error {
+        color: #fca5a5;
+        border: 1px solid rgba(252, 165, 165, 0.3);
+      }
+
+      .tg-api-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
       .settings-header {
         font-size: 14px;
         font-weight: 600;
@@ -6782,6 +7202,7 @@ function getModalStyles() {
                   </div>
                 </div>
                 <button class="md3-icon-btn md3-translate-btn" id="translate-btn" title="Перевести текст">${FALLBACK_TRANSLATE_ICON_SVG}</button>
+                <button class="md3-icon-btn" id="tg-send-btn" title="Отправить трек или текст в Telegram">${ICON_TELEGRAM}</button>
                 <button class="md3-icon-btn" id="settings-btn" title="Настройки">${ICON_SETTINGS}</button>
                 <button class="md3-icon-btn" id="theme-btn" title="Переключить тему (Тёмная / Светлая)">${ICON_THEME}</button>
                 <button class="md3-icon-btn" id="close-btn" title="Свернуть окно">${ICON_CLOSE}</button>
@@ -6796,6 +7217,56 @@ function getModalStyles() {
                 <span class="update-banner-text" id="update-banner-text"></span>
                 <button type="button" class="update-banner-btn" id="update-open-btn">Открыть релизы</button>
                 <button type="button" class="update-banner-close" id="update-close-btn" title="Закрыть">✕</button>
+              </div>
+
+              <div class="tg-send-popover" id="tg-send-menu" role="menu" aria-label="Отправить в Telegram">
+                <div class="tg-send-header">
+                  <span class="tg-send-title-wrap">${ICON_TELEGRAM}<span>Отправить в Telegram</span></span>
+                  <span class="discord-status-badge" id="tg-menu-status-badge">Не подключено</span>
+                </div>
+                <button type="button" class="tg-send-connect-cta" id="tg-menu-connect-cta">Подключить Telegram-бота</button>
+                <button type="button" class="tg-hero-btn" id="tg-action-send-music" role="menuitem">
+                  <span class="tg-hero-icon">${ICON_NOTES}</span>
+                  <span class="tg-hero-text">
+                    <span class="tg-hero-title">Отправить трек</span>
+                    <span class="tg-hero-sub">Аудиофайл с обложкой и тегами</span>
+                  </span>
+                </button>
+                <div class="tg-section-label">Текст песни</div>
+                <div class="tg-lyrics-grid">
+                  <button type="button" class="tg-grid-card" id="tg-action-send-lrc" role="menuitem">
+                    <div class="tg-grid-card-top">
+                      ${ICON_DOWNLOAD}
+                      <span class="tg-format-pill">.lrc</span>
+                    </div>
+                    <span class="tg-grid-card-title">LRC</span>
+                    <span class="tg-grid-card-sub">Оригинал</span>
+                  </button>
+                  <button type="button" class="tg-grid-card" id="tg-action-send-lrc-trans" role="menuitem">
+                    <div class="tg-grid-card-top">
+                      ${ICON_DOWNLOAD}
+                      <span class="tg-format-pill">.lrc</span>
+                    </div>
+                    <span class="tg-grid-card-title">LRC + перевод</span>
+                    <span class="tg-grid-card-sub">С таймингами</span>
+                  </button>
+                  <button type="button" class="tg-grid-card" id="tg-action-send-text" role="menuitem">
+                    <div class="tg-grid-card-top">
+                      ${ICON_MORE_ACTIONS}
+                      <span class="tg-format-pill">.txt</span>
+                    </div>
+                    <span class="tg-grid-card-title">Текст</span>
+                    <span class="tg-grid-card-sub">Оригинал</span>
+                  </button>
+                  <button type="button" class="tg-grid-card" id="tg-action-send-text-trans" role="menuitem">
+                    <div class="tg-grid-card-top">
+                      ${ICON_MORE_ACTIONS}
+                      <span class="tg-format-pill">.txt</span>
+                    </div>
+                    <span class="tg-grid-card-title">Текст + перевод</span>
+                    <span class="tg-grid-card-sub">Чистый текст</span>
+                  </button>
+                </div>
               </div>
 
               <div class="settings-popover" id="settings-menu" role="menu" aria-label="Настройки">
@@ -6835,6 +7306,13 @@ function getModalStyles() {
                     <span class="settings-row-sub">Apple Music, NetEase, Unison и др. при нехватке в LRCLIB</span>
                   </div>
                   <span class="md3-switch is-on" id="setting-liriqo-switch"></span>
+                </button>
+                <button class="settings-row" id="setting-adblock-row" type="button" role="menuitemcheckbox">
+                  <div class="settings-row-text">
+                    <span class="settings-row-title">Блокировка рекламы</span>
+                    <span class="settings-row-sub">Убирает аудиорекламу, баннеры и промо на SoundCloud</span>
+                  </div>
+                  <span class="md3-switch is-on" id="setting-adblock-switch"></span>
                 </button>
 
                 <div class="settings-divider"></div>
@@ -6945,6 +7423,27 @@ function getModalStyles() {
                 </div>
 
                 <div class="settings-divider"></div>
+                <div class="settings-section-title">Telegram Бот</div>
+                <div class="tg-settings-card" id="setting-tg-section">
+                  <div class="discord-status-row" style="margin-bottom:10px;">
+                    <span class="discord-status-badge" id="setting-tg-status-badge">Не подключено</span>
+                  </div>
+                  <a class="tg-bot-link" id="setting-tg-open-bot" href="${TELEGRAM_BOT_CONNECT_URL}" target="_blank" rel="noopener noreferrer">
+                    ${ICON_TELEGRAM}
+                    <span id="setting-tg-open-bot-label">Получить токен в @${DEFAULT_TELEGRAM_BOT_USERNAME}</span>
+                  </a>
+                  <div class="settings-sub-block">
+                    <span class="settings-sub-label">Токен подключения</span>
+                    <input type="text" class="discord-input" id="setting-tg-token-input" placeholder="sl_..." autocomplete="off" spellcheck="false" />
+                  </div>
+                  <div class="tg-settings-actions">
+                    <button type="button" class="tg-primary-btn" id="setting-tg-connect-btn">Подключить</button>
+                    <button type="button" class="ac-mini-btn" id="setting-tg-disconnect-btn" style="display:none;">Отключить</button>
+                  </div>
+                  <a class="tg-custom-api-textlink" id="setting-tg-custom-api-link" href="#">Указать свой API сервер</a>
+                </div>
+
+                <div class="settings-divider"></div>
                 <div class="settings-section-title">Разработчик</div>
                 <button class="settings-row is-subitem" id="setting-dev-diag-row" type="button" role="menuitemcheckbox">
                   <div class="settings-row-text">
@@ -6960,7 +7459,7 @@ function getModalStyles() {
                   <div class="discord-status-row">
                     <div class="settings-row-text">
                       <span class="settings-row-title">Последнее обновление</span>
-                      <span class="settings-row-sub" id="setting-last-update-sub">Версия 1.0.1</span>
+                      <span class="settings-row-sub" id="setting-last-update-sub">Версия 1.0.3</span>
                     </div>
                     <button type="button" class="ac-mini-btn" id="setting-last-update-action">Проверить</button>
                   </div>
@@ -6986,6 +7485,29 @@ function getModalStyles() {
               <span class="discord-toast-text" id="discord-toast-text"></span>
               <button type="button" class="discord-toast-retry" id="discord-toast-retry-btn" style="display:none;">Обновить</button>
               <button type="button" class="discord-toast-close" id="discord-toast-close-btn" title="Закрыть">✕</button>
+            </div>
+            <div class="tg-api-overlay" id="tg-custom-api-overlay" role="dialog" aria-modal="true" aria-label="Свой API сервер">
+              <div class="tg-api-card">
+                <div class="tg-api-header">
+                  <h3 class="tg-api-heading">Свой API сервер</h3>
+                  <button type="button" class="alt-close-btn" id="tg-custom-api-close" title="Закрыть">✕</button>
+                </div>
+                <p class="tg-api-desc">
+                  Укажите URL своего бэкенда SoundLyrics (ветка <b>Backend</b>). Расширение проверит <code>/v1/health</code> и автоматически подставит вашего Telegram-бота.
+                </p>
+                <div class="settings-sub-block">
+                  <span class="settings-sub-label">URL сервера</span>
+                  <input type="text" class="discord-input" id="tg-custom-api-input" placeholder="https://scapi.runs-at.dev" autocomplete="off" spellcheck="false" />
+                </div>
+                <div class="tg-api-status" id="tg-custom-api-status"></div>
+                <div class="tg-settings-actions" style="margin-top:0;">
+                  <button type="button" class="tg-primary-btn" id="tg-custom-api-check-btn">Проверить и применить</button>
+                </div>
+                <div class="tg-api-footer">
+                  <button type="button" class="ac-mini-btn" id="tg-custom-api-ext-btn">Открыть chrome://extensions</button>
+                  <a class="tg-custom-api-textlink" id="tg-custom-api-reset-link" href="#" style="margin-top:0;">Сбросить по умолчанию</a>
+                </div>
+              </div>
             </div>
             <div class="discord-tut-overlay" id="discord-tut-overlay" role="dialog" aria-modal="true" aria-label="Инструкция по настройке Discord Rich Presence">
               <div class="discord-tut-card">
@@ -7444,6 +7966,8 @@ function getModalStyles() {
       settingThemeSwitch: shadowRoot.getElementById('setting-theme-switch'),
       settingLiriqoRow: shadowRoot.getElementById('setting-liriqo-row'),
       settingLiriqoSwitch: shadowRoot.getElementById('setting-liriqo-switch'),
+      settingAdblockRow: shadowRoot.getElementById('setting-adblock-row'),
+      settingAdblockSwitch: shadowRoot.getElementById('setting-adblock-switch'),
       settingFontSmall: shadowRoot.getElementById('setting-font-small'),
       settingFontMedium: shadowRoot.getElementById('setting-font-medium'),
       settingFontLarge: shadowRoot.getElementById('setting-font-large'),
@@ -7479,6 +8003,30 @@ function getModalStyles() {
       settingDevDiagSwitch: shadowRoot.getElementById('setting-dev-diag-switch'),
       settingLastUpdateSub: shadowRoot.getElementById('setting-last-update-sub'),
       settingLastUpdateAction: shadowRoot.getElementById('setting-last-update-action'),
+      tgSendBtn: shadowRoot.getElementById('tg-send-btn'),
+      tgSendMenu: shadowRoot.getElementById('tg-send-menu'),
+      tgMenuStatusBadge: shadowRoot.getElementById('tg-menu-status-badge'),
+      tgMenuConnectCta: shadowRoot.getElementById('tg-menu-connect-cta'),
+      tgActionSendMusic: shadowRoot.getElementById('tg-action-send-music'),
+      tgActionSendLrc: shadowRoot.getElementById('tg-action-send-lrc'),
+      tgActionSendLrcTrans: shadowRoot.getElementById('tg-action-send-lrc-trans'),
+      tgActionSendText: shadowRoot.getElementById('tg-action-send-text'),
+      tgActionSendTextTrans: shadowRoot.getElementById('tg-action-send-text-trans'),
+      settingTgSection: shadowRoot.getElementById('setting-tg-section'),
+      settingTgStatusBadge: shadowRoot.getElementById('setting-tg-status-badge'),
+      settingTgOpenBot: shadowRoot.getElementById('setting-tg-open-bot'),
+      settingTgOpenBotLabel: shadowRoot.getElementById('setting-tg-open-bot-label'),
+      settingTgTokenInput: shadowRoot.getElementById('setting-tg-token-input'),
+      settingTgConnectBtn: shadowRoot.getElementById('setting-tg-connect-btn'),
+      settingTgDisconnectBtn: shadowRoot.getElementById('setting-tg-disconnect-btn'),
+      settingTgCustomApiLink: shadowRoot.getElementById('setting-tg-custom-api-link'),
+      tgCustomApiOverlay: shadowRoot.getElementById('tg-custom-api-overlay'),
+      tgCustomApiClose: shadowRoot.getElementById('tg-custom-api-close'),
+      tgCustomApiInput: shadowRoot.getElementById('tg-custom-api-input'),
+      tgCustomApiStatus: shadowRoot.getElementById('tg-custom-api-status'),
+      tgCustomApiCheckBtn: shadowRoot.getElementById('tg-custom-api-check-btn'),
+      tgCustomApiExtBtn: shadowRoot.getElementById('tg-custom-api-ext-btn'),
+      tgCustomApiResetLink: shadowRoot.getElementById('tg-custom-api-reset-link'),
       themeBtn: shadowRoot.getElementById('theme-btn'),
       closeBtn: shadowRoot.getElementById('close-btn')
     };
@@ -7528,6 +8076,7 @@ function getModalStyles() {
       els.settingAutoscrollSwitch?.classList.toggle('is-on', Boolean(state.autoScroll));
       els.settingThemeSwitch?.classList.toggle('is-on', state.theme === 'dark');
       els.settingLiriqoSwitch?.classList.toggle('is-on', Boolean(state.useLiriQoFallback));
+      els.settingAdblockSwitch?.classList.toggle('is-on', Boolean(state.adblockEnabled));
       els.settingFontSmall?.classList.toggle('is-active', state.lyricsFontSize === 'small');
       els.settingFontMedium?.classList.toggle('is-active', state.lyricsFontSize === 'medium');
       els.settingFontLarge?.classList.toggle('is-active', state.lyricsFontSize === 'large');
@@ -7558,6 +8107,7 @@ function getModalStyles() {
       renderTranslateButtonUI();
       updateActionsMenuUI();
       renderDiscordSettingsUI();
+      renderTelegramUI();
       renderLastUpdateUI();
     };
 
@@ -7576,6 +8126,402 @@ function getModalStyles() {
         state.diagnosticsOpen = false;
         els.diagDrawer?.classList.remove('is-open');
       }
+    };
+
+    const closeTelegramMenu = () => {
+      if (!state.telegramMenuOpen) return;
+      state.telegramMenuOpen = false;
+      els.tgSendMenu?.classList.remove('is-open');
+      els.tgSendBtn?.classList.remove('is-active');
+    };
+
+    const renderTelegramUI = () => {
+      const connected = Boolean(state.telegramConnected && state.telegramToken);
+      const connecting = Boolean(state.telegramConnecting);
+      const sending = Boolean(state.telegramSending);
+
+      const applyBadge = (badgeEl) => {
+        if (!badgeEl) return;
+        badgeEl.classList.remove('is-ok', 'is-error');
+        if (connecting) {
+          badgeEl.textContent = 'Проверка...';
+        } else if (connected) {
+          badgeEl.textContent = state.telegramUsername
+            ? `Подключено (@${state.telegramUsername})`
+            : 'Подключено';
+          badgeEl.classList.add('is-ok');
+        } else if (state.telegramError) {
+          badgeEl.textContent = state.telegramError;
+          badgeEl.classList.add('is-error');
+        } else {
+          badgeEl.textContent = 'Не подключено';
+        }
+      };
+
+      applyBadge(els.settingTgStatusBadge);
+      applyBadge(els.tgMenuStatusBadge);
+
+      const botUser = (state.telegramBotUsername || DEFAULT_TELEGRAM_BOT_USERNAME).replace(/^@+/, '');
+      if (els.settingTgOpenBot) {
+        els.settingTgOpenBot.href = `https://t.me/${botUser}?start=connect`;
+      }
+      if (els.settingTgOpenBotLabel) {
+        els.settingTgOpenBotLabel.textContent = `Получить токен в @${botUser}`;
+      }
+      if (els.settingTgCustomApiLink) {
+        const isCustom = state.telegramApiBase && state.telegramApiBase !== DEFAULT_TELEGRAM_API_BASE;
+        if (isCustom) {
+          let hostLabel = state.telegramApiBase;
+          try {
+            hostLabel = new URL(state.telegramApiBase).host;
+          } catch {
+          }
+          els.settingTgCustomApiLink.textContent = `Свой API сервер (${hostLabel})`;
+        } else {
+          els.settingTgCustomApiLink.textContent = 'Указать свой API сервер';
+        }
+      }
+
+      if (els.settingTgTokenInput && els.settingTgTokenInput !== shadowRoot.activeElement) {
+        if (els.settingTgTokenInput.value !== (state.telegramToken || '')) {
+          els.settingTgTokenInput.value = state.telegramToken || '';
+        }
+      }
+      if (els.settingTgConnectBtn) {
+        els.settingTgConnectBtn.disabled = connecting;
+        els.settingTgConnectBtn.textContent = connecting
+          ? 'Подключение...'
+          : connected
+            ? 'Переподключить'
+            : 'Подключить';
+      }
+      if (els.settingTgDisconnectBtn) {
+        els.settingTgDisconnectBtn.style.display = connected ? 'inline-flex' : 'none';
+      }
+      if (els.tgMenuConnectCta) {
+        els.tgMenuConnectCta.style.display = connected ? 'none' : 'block';
+      }
+
+      const hasTrack = Boolean(state.track.trackUrl);
+      const hasLyrics =
+        state.lyrics.status === 'loaded' &&
+        (state.lyrics.mode === 'synced' || state.lyrics.mode === 'plain');
+      const hasTranslation = hasLyrics && Boolean(state.lyrics.translation);
+
+      if (els.tgActionSendMusic) els.tgActionSendMusic.disabled = !connected || sending || !hasTrack;
+      if (els.tgActionSendLrc) els.tgActionSendLrc.disabled = !connected || sending || !hasLyrics;
+      if (els.tgActionSendLrcTrans) els.tgActionSendLrcTrans.disabled = !connected || sending || !hasTranslation;
+      if (els.tgActionSendText) els.tgActionSendText.disabled = !connected || sending || !hasLyrics;
+      if (els.tgActionSendTextTrans) els.tgActionSendTextTrans.disabled = !connected || sending || !hasTranslation;
+    };
+
+    const buildPlainTextForTelegram = (translated = false) => {
+      if (!translated) {
+        if (state.lyrics.mode === 'plain') {
+          return String(state.lyrics.plainText || '').trim();
+        }
+        if (state.lyrics.mode === 'synced') {
+          return (state.lyrics.rawLines || [])
+            .map((l) => l.text || '')
+            .filter(Boolean)
+            .join('\n')
+            .trim();
+        }
+        return '';
+      }
+      const tr = state.lyrics.translation;
+      if (!tr) return '';
+      if (state.lyrics.mode === 'plain') {
+        return String(tr.translatedPlainText || (tr.translatedLines || []).join('\n')).trim();
+      }
+      if (state.lyrics.mode === 'synced') {
+        const trans = tr.translatedLines || [];
+        return (state.lyrics.rawLines || [])
+          .map((l, idx) => (l.text ? (trans[idx] || l.text) : ''))
+          .filter(Boolean)
+          .join('\n')
+          .trim();
+      }
+      return '';
+    };
+
+    const handleTelegramConnect = () => {
+      const token = String(els.settingTgTokenInput?.value || state.telegramToken || '').trim();
+      if (!token) {
+        state.telegramError = 'Введите токен из бота';
+        renderTelegramUI();
+        showLyricsToast('Сначала получите и вставьте токен из Telegram-бота');
+        return;
+      }
+      if (!isExtensionContextValid() || !chrome.runtime?.sendMessage) return;
+
+      state.telegramToken = token;
+      state.telegramConnecting = true;
+      state.telegramError = '';
+      renderTelegramUI();
+
+      chrome.runtime.sendMessage({ type: 'TELEGRAM_WELCOME', payload: { token } }, (res) => {
+        state.telegramConnecting = false;
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          state.telegramConnected = false;
+          state.telegramError = res?.error || chrome.runtime.lastError?.message || 'Неверный токен';
+          chrome.storage?.local?.set({
+            scLyricsTelegramToken: token,
+            scLyricsTelegramConnected: false,
+            scLyricsTelegramUsername: ''
+          });
+          renderTelegramUI();
+          showLyricsToast(state.telegramError);
+          return;
+        }
+        state.telegramConnected = true;
+        state.telegramUsername = String(res.username || '');
+        state.telegramError = '';
+        chrome.storage?.local?.set({
+          scLyricsTelegramToken: token,
+          scLyricsTelegramConnected: true,
+          scLyricsTelegramUsername: state.telegramUsername
+        });
+        renderTelegramUI();
+        showLyricsToast(res.message || 'Вы успешно подключились к Telegram-боту!');
+      });
+    };
+
+    const handleTelegramDisconnect = () => {
+      state.telegramToken = '';
+      state.telegramConnected = false;
+      state.telegramUsername = '';
+      state.telegramError = '';
+      chrome.storage?.local?.set({
+        scLyricsTelegramToken: '',
+        scLyricsTelegramConnected: false,
+        scLyricsTelegramUsername: ''
+      });
+      renderTelegramUI();
+      showLyricsToast('Telegram-бот отключён');
+    };
+
+    const handleTelegramSendMusic = () => {
+      closeTelegramMenu();
+      if (!state.telegramConnected || !state.telegramToken) {
+        showLyricsToast('Сначала подключите Telegram-бота в настройках');
+        return;
+      }
+      if (!state.track.trackUrl) {
+        showLyricsToast('Нет активного трека SoundCloud');
+        return;
+      }
+      if (state.telegramSending || !isExtensionContextValid()) return;
+
+      state.telegramSending = true;
+      renderTelegramUI();
+      showLyricsToast('Скачиваем и отправляем трек в Telegram...');
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'TELEGRAM_SEND_MUSIC',
+          payload: {
+            token: state.telegramToken,
+            url: state.track.trackUrl,
+            title: state.track.title || '',
+            artist: state.track.artist || '',
+            artwork_url: state.track.artwork || state.track.artworkThumb || ''
+          }
+        },
+        (res) => {
+          state.telegramSending = false;
+          renderTelegramUI();
+          if (chrome.runtime.lastError || !res || !res.ok) {
+            showLyricsToast(res?.error || chrome.runtime.lastError?.message || 'Не удалось отправить трек');
+            return;
+          }
+          showLyricsToast('Трек отправлен в Telegram!');
+        }
+      );
+    };
+
+    const handleTelegramSendLyrics = (format) => {
+      closeTelegramMenu();
+      if (!state.telegramConnected || !state.telegramToken) {
+        showLyricsToast('Сначала подключите Telegram-бота в настройках');
+        return;
+      }
+      const isTranslated = format === 'lrc_translate' || format === 'text_translate';
+      const isLrc = format === 'lrc' || format === 'lrc_translate';
+
+      const content = isLrc
+        ? buildLrcExportText({ translated: isTranslated })
+        : buildPlainTextForTelegram(isTranslated);
+
+      if (!content) {
+        showLyricsToast(
+          isTranslated
+            ? 'Перевод ещё не загружен — сначала включите перевод текста'
+            : 'Текст песни ещё не загружен'
+        );
+        return;
+      }
+      if (state.telegramSending || !isExtensionContextValid()) return;
+
+      state.telegramSending = true;
+      renderTelegramUI();
+      showLyricsToast('Отправляем файл текста в Telegram...');
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'TELEGRAM_SEND_LYRICS',
+          payload: {
+            token: state.telegramToken,
+            format,
+            content,
+            title: state.lyrics.meta?.trackName || state.track.title || '',
+            artist: state.lyrics.meta?.artistName || state.track.artist || ''
+          }
+        },
+        (res) => {
+          state.telegramSending = false;
+          renderTelegramUI();
+          if (chrome.runtime.lastError || !res || !res.ok) {
+            showLyricsToast(res?.error || chrome.runtime.lastError?.message || 'Не удалось отправить текст');
+            return;
+          }
+          showLyricsToast(`Отправлено в Telegram: ${res.filename || 'файл'}`);
+        }
+      );
+    };
+
+    const detectBrowserExtensionsPage = () => {
+      const ua = navigator.userAgent || '';
+      if (/YaBrowser/i.test(ua)) return { name: 'Яндекс Браузер', url: 'browser://extensions' };
+      if (/Edg\//i.test(ua)) return { name: 'Edge', url: 'edge://extensions' };
+      if (/OPR\//i.test(ua) || /Opera/i.test(ua)) return { name: 'Opera', url: 'opera://extensions' };
+      if (/Vivaldi/i.test(ua)) return { name: 'Vivaldi', url: 'vivaldi://extensions' };
+      if (navigator.brave || /Brave/i.test(ua)) return { name: 'Brave', url: 'brave://extensions' };
+      return { name: 'Chrome', url: 'chrome://extensions' };
+    };
+
+    const renderCustomApiUI = () => {
+      const browserInfo = detectBrowserExtensionsPage();
+      if (els.tgCustomApiExtBtn) {
+        els.tgCustomApiExtBtn.textContent = `Открыть ${browserInfo.url}`;
+      }
+      if (els.tgCustomApiCheckBtn) {
+        els.tgCustomApiCheckBtn.disabled = Boolean(state.customApiChecking);
+        els.tgCustomApiCheckBtn.textContent = state.customApiChecking
+          ? 'Проверяем /v1/health...'
+          : 'Проверить и применить';
+      }
+      if (els.tgCustomApiStatus) {
+        els.tgCustomApiStatus.textContent = state.customApiStatusText || '';
+        els.tgCustomApiStatus.classList.toggle('is-visible', Boolean(state.customApiStatusText));
+        els.tgCustomApiStatus.classList.toggle('is-ok', state.customApiStatusKind === 'ok');
+        els.tgCustomApiStatus.classList.toggle('is-error', state.customApiStatusKind === 'error');
+      }
+    };
+
+    const openCustomApiModal = (prefillUrl = '', autoCheck = false) => {
+      closeSettingsMenu();
+      closeTelegramMenu();
+      closeActionsMenu();
+      state.customApiOpen = true;
+      els.tgCustomApiOverlay?.classList.add('is-open');
+      if (els.tgCustomApiInput) {
+        els.tgCustomApiInput.value = prefillUrl || state.telegramApiBase || DEFAULT_TELEGRAM_API_BASE;
+      }
+      renderCustomApiUI();
+      if (autoCheck && els.tgCustomApiInput?.value?.trim()) {
+        runCustomApiCheck();
+      } else {
+        els.tgCustomApiInput?.focus();
+      }
+    };
+
+    const closeCustomApiModal = () => {
+      if (!state.customApiOpen) return;
+      state.customApiOpen = false;
+      els.tgCustomApiOverlay?.classList.remove('is-open');
+    };
+
+    const runCustomApiCheck = () => {
+      const rawUrl = String(els.tgCustomApiInput?.value || '').trim();
+      if (!rawUrl) {
+        state.customApiStatusKind = 'error';
+        state.customApiStatusText = 'Введите URL сервера (например, https://scapi.runs-at.dev)';
+        renderCustomApiUI();
+        return;
+      }
+      if (!isExtensionContextValid() || !chrome.runtime?.sendMessage) return;
+
+      state.customApiChecking = true;
+      state.customApiStatusKind = '';
+      state.customApiStatusText = 'Отправляем запрос на /v1/health...';
+      renderCustomApiUI();
+
+      chrome.runtime.sendMessage({ type: 'TELEGRAM_CHECK_API', payload: { url: rawUrl } }, (res) => {
+        state.customApiChecking = false;
+        if (chrome.runtime.lastError || !res || !res.ok) {
+          state.customApiStatusKind = 'error';
+          state.customApiStatusText =
+            res?.error || chrome.runtime.lastError?.message || 'Не удалось проверить сервер';
+          if (res?.needsReload) {
+            state.customApiPendingUrl = rawUrl;
+            chrome.storage?.local?.set({ scLyricsCustomApiPendingUrl: rawUrl });
+            const b = detectBrowserExtensionsPage();
+            state.customApiStatusText += ` Нажмите «Открыть ${b.url}», обновите расширение и перезагрузите вкладку — проверка запустится автоматически.`;
+          }
+          renderCustomApiUI();
+          return;
+        }
+
+        const serverChanged = res.apiBase !== state.telegramApiBase;
+        state.telegramApiBase = res.apiBase;
+        state.telegramBotUsername = res.usernamebot;
+        state.customApiPendingUrl = '';
+        if (serverChanged) {
+          state.telegramToken = '';
+          state.telegramConnected = false;
+          state.telegramUsername = '';
+          state.telegramError = '';
+        }
+
+        chrome.storage?.local?.set({
+          scLyricsTelegramApiBase: state.telegramApiBase,
+          scLyricsTelegramBotUsername: state.telegramBotUsername,
+          scLyricsCustomApiPendingUrl: '',
+          ...(serverChanged
+            ? {
+                scLyricsTelegramToken: '',
+                scLyricsTelegramConnected: false,
+                scLyricsTelegramUsername: ''
+              }
+            : {})
+        });
+
+        state.customApiStatusKind = 'ok';
+        state.customApiStatusText = `Успешно! Сервер: ${res.via} · Бот: @${res.usernamebot}`;
+        renderCustomApiUI();
+        renderTelegramUI();
+        showLyricsToast(`API обновлён: @${res.usernamebot}`);
+      });
+    };
+
+    const resetCustomApiToDefault = () => {
+      state.telegramApiBase = DEFAULT_TELEGRAM_API_BASE;
+      state.telegramBotUsername = DEFAULT_TELEGRAM_BOT_USERNAME;
+      state.customApiPendingUrl = '';
+      state.customApiStatusKind = 'ok';
+      state.customApiStatusText = `Сброшено на стандартный сервер (@${DEFAULT_TELEGRAM_BOT_USERNAME})`;
+      if (els.tgCustomApiInput) {
+        els.tgCustomApiInput.value = DEFAULT_TELEGRAM_API_BASE;
+      }
+      chrome.storage?.local?.set({
+        scLyricsTelegramApiBase: DEFAULT_TELEGRAM_API_BASE,
+        scLyricsTelegramBotUsername: DEFAULT_TELEGRAM_BOT_USERNAME,
+        scLyricsCustomApiPendingUrl: ''
+      });
+      renderCustomApiUI();
+      renderTelegramUI();
+      showLyricsToast('Возвращён стандартный API сервер');
     };
 
     const closeSettingsMenu = () => {
@@ -7687,6 +8633,13 @@ function getModalStyles() {
     const toggleUseLiriQo = () => {
       state.useLiriQoFallback = !state.useLiriQoFallback;
       chrome.storage?.local?.set({ scLyricsUseLiriQo: state.useLiriQoFallback });
+      updateSettingsSwitchesUI();
+    };
+
+    const toggleAdblock = () => {
+      const next = !state.adblockEnabled;
+      chrome.storage?.local?.set({ scLyricsAdblockEnabled: next });
+      applyAdblockState(next, { notifyBackground: true });
       updateSettingsSwitchesUI();
     };
 
@@ -7811,7 +8764,14 @@ function getModalStyles() {
         'scLyricsSearchTutorialSeen',
         'scLyricsCustomTheme',
         'scLyricsCustomBgData',
-        'scLyricsCustomFontData'
+        'scLyricsCustomFontData',
+        'scLyricsAdblockEnabled',
+        'scLyricsTelegramToken',
+        'scLyricsTelegramConnected',
+        'scLyricsTelegramUsername',
+        'scLyricsTelegramApiBase',
+        'scLyricsTelegramBotUsername',
+        'scLyricsCustomApiPendingUrl'
       ],
       (res) => {
         if (res?.scLyricsTheme === 'light') {
@@ -7830,6 +8790,34 @@ function getModalStyles() {
         }
         if (typeof res?.scLyricsUseLiriQo === 'boolean') {
           state.useLiriQoFallback = res.scLyricsUseLiriQo;
+        }
+        if (typeof res?.scLyricsAdblockEnabled === 'boolean') {
+          applyAdblockState(res.scLyricsAdblockEnabled, { notifyBackground: false });
+        } else {
+          applyAdblockState(state.adblockEnabled, { notifyBackground: false });
+        }
+        if (typeof res?.scLyricsTelegramToken === 'string') {
+          state.telegramToken = res.scLyricsTelegramToken.trim();
+        }
+        if (typeof res?.scLyricsTelegramConnected === 'boolean') {
+          state.telegramConnected = res.scLyricsTelegramConnected && Boolean(state.telegramToken);
+        }
+        if (typeof res?.scLyricsTelegramUsername === 'string') {
+          state.telegramUsername = res.scLyricsTelegramUsername.trim();
+        }
+        if (typeof res?.scLyricsTelegramApiBase === 'string' && res.scLyricsTelegramApiBase.trim()) {
+          state.telegramApiBase = res.scLyricsTelegramApiBase.trim();
+        }
+        if (typeof res?.scLyricsTelegramBotUsername === 'string' && res.scLyricsTelegramBotUsername.trim()) {
+          state.telegramBotUsername = res.scLyricsTelegramBotUsername.trim().replace(/^@+/, '');
+        }
+        if (typeof res?.scLyricsCustomApiPendingUrl === 'string' && res.scLyricsCustomApiPendingUrl.trim()) {
+          state.customApiPendingUrl = res.scLyricsCustomApiPendingUrl.trim();
+          setTimeout(() => {
+            if (state.customApiPendingUrl) {
+              openCustomApiModal(state.customApiPendingUrl, true);
+            }
+          }, 250);
         }
         if (['all', 'lrclib', 'liriqo'].includes(res?.scLyricsSearchSource)) {
           state.searchSource = res.scLyricsSearchSource;
@@ -7918,6 +8906,7 @@ function getModalStyles() {
       if (e.target === els.scrim) {
         closeSettingsMenu();
         closeActionsMenu();
+        closeTelegramMenu();
         closeModal();
       }
     });
@@ -7929,6 +8918,9 @@ function getModalStyles() {
       }
       if (state.actionsMenuOpen && !path.includes(els.actionsWrap)) {
         closeActionsMenu();
+      }
+      if (state.telegramMenuOpen && !path.includes(els.tgSendMenu) && !path.includes(els.tgSendBtn)) {
+        closeTelegramMenu();
       }
     });
 
@@ -7960,21 +8952,92 @@ function getModalStyles() {
     els.closeBtn.addEventListener('click', () => {
       closeSettingsMenu();
       closeActionsMenu();
+      closeTelegramMenu();
       closeModal();
     });
 
     els.translateBtn.addEventListener('click', onTranslateButtonClick);
     els.themeBtn.addEventListener('click', toggleTheme);
+    els.tgSendBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeSettingsMenu();
+      closeActionsMenu();
+      state.telegramMenuOpen = !state.telegramMenuOpen;
+      els.tgSendMenu?.classList.toggle('is-open', state.telegramMenuOpen);
+      els.tgSendBtn?.classList.toggle('is-active', state.telegramMenuOpen);
+      if (state.telegramMenuOpen) {
+        renderTelegramUI();
+      }
+    });
+    els.tgMenuConnectCta?.addEventListener('click', () => {
+      closeTelegramMenu();
+      state.settingsOpen = true;
+      els.settingsMenu?.classList.add('is-open');
+      els.settingsBtn?.classList.add('is-active');
+      els.settingTgSection?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      els.settingTgTokenInput?.focus();
+    });
+    els.tgActionSendMusic?.addEventListener('click', handleTelegramSendMusic);
+    els.tgActionSendLrc?.addEventListener('click', () => handleTelegramSendLyrics('lrc'));
+    els.tgActionSendLrcTrans?.addEventListener('click', () => handleTelegramSendLyrics('lrc_translate'));
+    els.tgActionSendText?.addEventListener('click', () => handleTelegramSendLyrics('text'));
+    els.tgActionSendTextTrans?.addEventListener('click', () => handleTelegramSendLyrics('text_translate'));
+    els.settingTgConnectBtn?.addEventListener('click', handleTelegramConnect);
+    els.settingTgDisconnectBtn?.addEventListener('click', handleTelegramDisconnect);
+    els.settingTgCustomApiLink?.addEventListener('click', (e) => {
+      e.preventDefault();
+      openCustomApiModal();
+    });
+    els.tgCustomApiClose?.addEventListener('click', closeCustomApiModal);
+    els.tgCustomApiOverlay?.addEventListener('click', (e) => {
+      if (e.target === els.tgCustomApiOverlay) closeCustomApiModal();
+    });
+    els.tgCustomApiCheckBtn?.addEventListener('click', runCustomApiCheck);
+    els.tgCustomApiInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        runCustomApiCheck();
+      }
+    });
+    els.tgCustomApiExtBtn?.addEventListener('click', () => {
+      const pendingUrl = String(els.tgCustomApiInput?.value || '').trim();
+      if (pendingUrl) {
+        state.customApiPendingUrl = pendingUrl;
+        chrome.storage?.local?.set({ scLyricsCustomApiPendingUrl: pendingUrl });
+      }
+      const b = detectBrowserExtensionsPage();
+      if (isExtensionContextValid() && chrome.runtime?.sendMessage) {
+        chrome.runtime.sendMessage({ type: 'OPEN_EXTENSIONS_PAGE', payload: { url: b.url } });
+      }
+    });
+    els.tgCustomApiResetLink?.addEventListener('click', (e) => {
+      e.preventDefault();
+      resetCustomApiToDefault();
+    });
+    els._closeCustomApiModal = closeCustomApiModal;
+    els.settingTgTokenInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleTelegramConnect();
+      }
+    });
+    els._closeTelegramMenu = closeTelegramMenu;
+
     els.settingsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       closeActionsMenu();
+      closeTelegramMenu();
       state.settingsOpen = !state.settingsOpen;
       els.settingsMenu.classList.toggle('is-open', state.settingsOpen);
       els.settingsBtn.classList.toggle('is-active', state.settingsOpen);
+      if (state.settingsOpen) {
+        renderTelegramUI();
+      }
     });
     els.actionsBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       closeSettingsMenu();
+      closeTelegramMenu();
       state.actionsMenuOpen = !state.actionsMenuOpen;
       els.actionsPopover?.classList.toggle('is-open', state.actionsMenuOpen);
       updateActionsMenuUI();
@@ -8333,6 +9396,7 @@ function getModalStyles() {
     bindBgSlider(els.customBgOpacityInput, 'bgOpacity', els.customBgOpacityVal, '%');
     bindBgSlider(els.customBgBlurInput, 'bgBlur', els.customBgBlurVal, 'px');
     els.settingLiriqoRow.addEventListener('click', toggleUseLiriQo);
+    els.settingAdblockRow.addEventListener('click', toggleAdblock);
     els.settingFontSmall.addEventListener('click', () => setLyricsFontSize('small'));
     els.settingFontMedium.addEventListener('click', () => setLyricsFontSize('medium'));
     els.settingFontLarge.addEventListener('click', () => setLyricsFontSize('large'));
@@ -9686,6 +10750,7 @@ function syncPlayerState() {
     if (isExtensionContextValid() && chrome.storage?.local) {
       chrome.storage.local.get(
         [
+          'scLyricsAdblockEnabled',
           'scLyricsDiscordEnabled',
           'scLyricsDiscordClientId',
           'scLyricsDiscordListenBtn',
@@ -9695,6 +10760,8 @@ function syncPlayerState() {
         ],
         (res) => {
           if (!isExtensionContextValid()) return;
+          const adblockEnabled = typeof res?.scLyricsAdblockEnabled === 'boolean' ? res.scLyricsAdblockEnabled : true;
+          applyAdblockState(adblockEnabled, { notifyBackground: true });
           if (typeof res?.scLyricsDiscordEnabled === 'boolean') {
             state.discordEnabled = res.scLyricsDiscordEnabled;
           }
@@ -9718,6 +10785,15 @@ function syncPlayerState() {
           }
         }
       );
+
+      chrome.storage.onChanged?.addListener((changes, areaName) => {
+        if (areaName !== 'local' || !changes?.scLyricsAdblockEnabled) return;
+        const next = changes.scLyricsAdblockEnabled.newValue !== false;
+        if (next !== state.adblockEnabled) {
+          applyAdblockState(next, { notifyBackground: false });
+          els.settingAdblockSwitch?.classList.toggle('is-on', next);
+        }
+      });
     }
 
     const observer = new MutationObserver(() => {
@@ -9753,6 +10829,14 @@ function syncPlayerState() {
       }
       if (state.actionsMenuOpen && els._closeActionsMenu) {
         els._closeActionsMenu();
+        return;
+      }
+      if (state.customApiOpen && els._closeCustomApiModal) {
+        els._closeCustomApiModal();
+        return;
+      }
+      if (state.telegramMenuOpen && els._closeTelegramMenu) {
+        els._closeTelegramMenu();
         return;
       }
       if (state.settingsOpen && els._closeSettingsMenu) {

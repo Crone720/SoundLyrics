@@ -1,6 +1,125 @@
 (() => {
   'use strict';
 
+  const ADBLOCK_LS_KEY = 'scLyricsAdblockEnabled';
+  let adblockEnabled = true;
+  try {
+    adblockEnabled = window.localStorage.getItem(ADBLOCK_LS_KEY) !== '0';
+  } catch {
+    adblockEnabled = true;
+  }
+
+  function applyAdblockRootClass(enabled) {
+    try {
+      if (document.documentElement) {
+        document.documentElement.classList.toggle('sc-lyrics-adblock-on', Boolean(enabled));
+      }
+    } catch {
+    }
+  }
+
+  function setAdblockEnabled(enabled) {
+    adblockEnabled = enabled !== false;
+    try {
+      window.localStorage.setItem(ADBLOCK_LS_KEY, adblockEnabled ? '1' : '0');
+    } catch {
+    }
+    applyAdblockRootClass(adblockEnabled);
+  }
+
+  applyAdblockRootClass(adblockEnabled);
+
+  const AD_URL_PATTERNS = [
+    /(?:^|\/\/|\.)(?:promoted|ads|api-ads)\.soundcloud\.com(?:\/|$|\?)/i,
+    /(?:^|\/\/|\.)api(?:-v2)?\.soundcloud\.com\/(?:audio-ad|ads(?:\/|\?|$)|ad-|promoted)/i,
+    /(?:^|\/\/|\.)soundcloud\.com\/(?:ads\/|audio-ad|visual-ad)/i,
+    /(?:^|\/\/|\.)(?:adswizz\.com|tritondigital\.com|doubleclick\.net|googlesyndication\.com|googleadservices\.com|imasdk\.googleapis\.com|googletagservices\.com|adservice\.google\.com|amazon-adsystem\.com|adnxs\.com|rubiconproject\.com|pubmatic\.com|openx\.net|criteo\.(?:com|net)|casalemedia\.com|adsrvr\.org|moatads\.com|adsafeprotected\.com|doubleverify\.com|2mdn\.net|advertising\.com|adform\.net|taboola\.com|outbrain\.com|indexww\.com|smartadserver\.com|innovid\.com|serving-sys\.com|flashtalking\.com|spotxchange\.com|spotx\.tv|springserve\.com|teads\.tv|quantserve\.com|scorecardresearch\.com|3lift\.com|bidswitch\.net)(?:\/|$|\?)/i
+  ];
+
+  function isBlockedAdUrl(rawUrl) {
+    if (!adblockEnabled || !rawUrl) return false;
+    const url = String(rawUrl);
+    for (let i = 0; i < AD_URL_PATTERNS.length; i++) {
+      if (AD_URL_PATTERNS[i].test(url)) return true;
+    }
+    return false;
+  }
+
+  if (typeof window.fetch === 'function') {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = function slFetchWrapper(input, init) {
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (isBlockedAdUrl(url)) {
+          return Promise.resolve(
+            new Response('{}', {
+              status: 200,
+              statusText: 'OK',
+              headers: { 'Content-Type': 'application/json' }
+            })
+          );
+        }
+      } catch {
+      }
+      return nativeFetch(input, init);
+    };
+  }
+
+  if (typeof window.XMLHttpRequest === 'function') {
+    const nativeOpen = window.XMLHttpRequest.prototype.open;
+    const nativeSend = window.XMLHttpRequest.prototype.send;
+    const nativeSetHeader = window.XMLHttpRequest.prototype.setRequestHeader;
+    const nativeAbort = window.XMLHttpRequest.prototype.abort;
+
+    window.XMLHttpRequest.prototype.open = function slXhrOpen(method, url, ...rest) {
+      this.__slBlockedAd = isBlockedAdUrl(url);
+      if (this.__slBlockedAd) {
+        this.__slBlockedUrl = String(url || '');
+        return;
+      }
+      return nativeOpen.call(this, method, url, ...rest);
+    };
+
+    window.XMLHttpRequest.prototype.setRequestHeader = function slXhrSetHeader(name, value) {
+      if (this.__slBlockedAd) return;
+      return nativeSetHeader.call(this, name, value);
+    };
+
+    window.XMLHttpRequest.prototype.abort = function slXhrAbort() {
+      if (this.__slBlockedAd) return;
+      return nativeAbort.call(this);
+    };
+
+    window.XMLHttpRequest.prototype.send = function slXhrSend(body) {
+      if (this.__slBlockedAd) {
+        const xhr = this;
+        const payload = xhr.responseType === 'json' ? {} : '{}';
+        try {
+          Object.defineProperty(xhr, 'readyState', { configurable: true, value: 4 });
+          Object.defineProperty(xhr, 'status', { configurable: true, value: 200 });
+          Object.defineProperty(xhr, 'statusText', { configurable: true, value: 'OK' });
+          Object.defineProperty(xhr, 'responseText', { configurable: true, value: '{}' });
+          Object.defineProperty(xhr, 'response', { configurable: true, value: payload });
+          Object.defineProperty(xhr, 'responseURL', { configurable: true, value: xhr.__slBlockedUrl || '' });
+        } catch {
+        }
+        queueMicrotask(() => {
+          try {
+            if (typeof xhr.onreadystatechange === 'function') xhr.onreadystatechange(new Event('readystatechange'));
+            xhr.dispatchEvent(new Event('readystatechange'));
+            if (typeof xhr.onload === 'function') xhr.onload(new ProgressEvent('load'));
+            xhr.dispatchEvent(new ProgressEvent('load'));
+            if (typeof xhr.onloadend === 'function') xhr.onloadend(new ProgressEvent('loadend'));
+            xhr.dispatchEvent(new ProgressEvent('loadend'));
+          } catch {
+          }
+        });
+        return;
+      }
+      return nativeSend.call(this, body);
+    };
+  }
+
   let cachedPlayQueue = null;
   let cachedVolumeCtrl = null;
 
@@ -317,6 +436,9 @@
         response = applyVolumeState(payload || {});
       } else if (cmd === 'TOGGLE_MUTE') {
         response = toggleMuteState();
+      } else if (cmd === 'SET_ADBLOCK') {
+        setAdblockEnabled(payload?.enabled !== false);
+        response = { ok: true, enabled: adblockEnabled };
       }
     } catch (err) {
       response = { ok: false, error: err?.message || 'Bridge error' };
