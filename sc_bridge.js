@@ -182,6 +182,8 @@
     return found;
   }
 
+  let lastNonZeroVolume = 0.75;
+
   function readVolumeState() {
     const vc = findVolumeController();
     if (vc) {
@@ -189,9 +191,11 @@
         const vol = Number(vc.getVolume());
         const muted = Boolean(vc.getMuted());
         if (Number.isFinite(vol)) {
+          const clamped = Math.max(0, Math.min(1, vol));
+          if (!muted && clamped > 0.01) lastNonZeroVolume = clamped;
           return {
             ok: true,
-            volume: Math.max(0, Math.min(1, vol)),
+            volume: clamped,
             muted
           };
         }
@@ -205,21 +209,26 @@
       const raw = Number(slider.getAttribute('aria-valuenow'));
       if (Number.isFinite(raw)) {
         const max = Number(slider.getAttribute('aria-valuemax')) || 1;
-        const norm = max > 1 ? raw / max : raw;
+        const norm = Math.max(0, Math.min(1, max > 1 ? raw / max : raw));
+        const muted = Boolean(volContainer && volContainer.classList.contains('muted')) || norm <= 0;
+        if (!muted && norm > 0.01) lastNonZeroVolume = norm;
         return {
           ok: true,
-          volume: Math.max(0, Math.min(1, norm)),
-          muted: Boolean(volContainer && volContainer.classList.contains('muted')) || norm <= 0
+          volume: norm,
+          muted
         };
       }
     }
 
     const audio = document.querySelector('audio');
     if (audio) {
+      const clamped = Math.max(0, Math.min(1, Number(audio.volume) || 1));
+      const muted = Boolean(audio.muted);
+      if (!muted && clamped > 0.01) lastNonZeroVolume = clamped;
       return {
         ok: true,
-        volume: Math.max(0, Math.min(1, Number(audio.volume) || 1)),
-        muted: Boolean(audio.muted)
+        volume: clamped,
+        muted
       };
     }
     return { ok: false, volume: 1, muted: false };
@@ -229,6 +238,7 @@
     const vol = Math.max(0, Math.min(1, Number(payload.volume)));
     if (!Number.isFinite(vol)) return { ok: false };
     const muted = typeof payload.muted === 'boolean' ? payload.muted : vol <= 0.001;
+    if (!muted && vol > 0.01) lastNonZeroVolume = vol;
 
     const vc = findVolumeController();
     if (vc) {
@@ -248,16 +258,23 @@
     return { ok: false };
   }
 
-  function toggleMuteState() {
+  function toggleMuteState(payload = {}) {
     const vc = findVolumeController();
+    const fallbackRestore = Number.isFinite(Number(payload.restoreVolume)) && Number(payload.restoreVolume) > 0.01
+      ? Math.max(0.05, Math.min(1, Number(payload.restoreVolume)))
+      : (lastNonZeroVolume > 0.01 ? lastNonZeroVolume : 0.75);
+
     if (vc) {
       try {
         const wasMuted = Boolean(vc.getMuted());
         const curVol = Number(vc.getVolume()) || 0;
-        if (wasMuted && curVol <= 0.01) {
-          vc.setVolumeAndMuted({ volume: 0.5, muted: false });
+        if (wasMuted || curVol <= 0.01) {
+          const targetVol = curVol > 0.01 ? curVol : fallbackRestore;
+          vc.setVolumeAndMuted({ volume: targetVol, muted: false });
+          lastNonZeroVolume = targetVol;
         } else {
-          vc.toggleMuted();
+          lastNonZeroVolume = curVol;
+          vc.setVolumeAndMuted({ volume: curVol, muted: true });
         }
         return { ok: true, volume: vc.getVolume(), muted: vc.getMuted() };
       } catch {
@@ -268,7 +285,61 @@
       muteBtn.click();
       return readVolumeState();
     }
+    const audio = document.querySelector('audio');
+    if (audio) {
+      if (audio.muted || audio.volume <= 0.01) {
+        audio.muted = false;
+        audio.volume = audio.volume > 0.01 ? audio.volume : fallbackRestore;
+      } else {
+        lastNonZeroVolume = audio.volume;
+        audio.muted = true;
+      }
+      return { ok: true, volume: audio.volume, muted: audio.muted };
+    }
     return { ok: false };
+  }
+
+  function readRepeatMode() {
+    const pq = findPlayQueue();
+    if (pq && typeof pq.getQueueState === 'function') {
+      try {
+        const st = pq.getQueueState();
+        if (st && typeof st.repeatMode === 'string') {
+          return st.repeatMode;
+        }
+      } catch {
+      }
+    }
+    const btn = document.querySelector('.repeatControl');
+    if (btn) {
+      if (btn.classList.contains('m-one')) return 'one';
+      if (btn.classList.contains('m-all')) return 'all';
+    }
+    return 'none';
+  }
+
+  function setRepeatOneState(enable) {
+    const targetMode = enable ? 'one' : 'none';
+    const pq = findPlayQueue();
+    if (pq && typeof pq.setRepeatMode === 'function') {
+      try {
+        pq.setRepeatMode(targetMode);
+        return { ok: true, repeatMode: readRepeatMode() };
+      } catch {
+      }
+    }
+    const btn = document.querySelector('.repeatControl');
+    if (btn) {
+      for (let i = 0; i < 3; i++) {
+        const cur = readRepeatMode();
+        if ((enable && cur === 'one') || (!enable && cur !== 'one')) {
+          return { ok: true, repeatMode: cur };
+        }
+        btn.click();
+      }
+      return { ok: true, repeatMode: readRepeatMode() };
+    }
+    return { ok: false, repeatMode: targetMode };
   }
 
   function extractQueuePayload() {
@@ -435,7 +506,11 @@
       } else if (cmd === 'SET_VOLUME') {
         response = applyVolumeState(payload || {});
       } else if (cmd === 'TOGGLE_MUTE') {
-        response = toggleMuteState();
+        response = toggleMuteState(payload || {});
+      } else if (cmd === 'GET_REPEAT_MODE') {
+        response = { ok: true, repeatMode: readRepeatMode() };
+      } else if (cmd === 'SET_REPEAT_ONE') {
+        response = setRepeatOneState(Boolean(payload?.enabled));
       } else if (cmd === 'SET_ADBLOCK') {
         setAdblockEnabled(payload?.enabled !== false);
         response = { ok: true, enabled: adblockEnabled };

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SoundLyrics — MD3 Lyrics & Queue for SoundCloud",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Adds a Material Design 3 lyrics & queue modal to SoundCloud powered by LRCLIB and intelligent DSP audio synchronization.",
   "permissions": [
     "storage",
@@ -27,9 +27,7 @@
     "https://*.soundcloud.com/*",
     "https://*.sndcdn.com/*",
     "https://*.soundcloud.cloud/*",
-    "https://scapi.runs-at.dev/*"
-  ],
-  "optional_host_permissions": [
+    "https://soundlyrics.kyni.tech/*",
     "https://*/*",
     "http://*/*"
   ],
@@ -54,10 +52,15 @@
       "js": [
         "sync_engine.js",
         "lyrics_search.js",
+        "lame.min.js",
+        "mp4_muxer.js",
+        "lyrics_creator.js",
+        "tiktok2lyrics.js",
         "content.js"
       ],
       "css": [
-        "content.css"
+        "content.css",
+        "site_md3.css"
       ],
       "run_at": "document_idle"
     }
@@ -68,6 +71,7 @@
         "sync_engine.js",
         "lyrics_search.js",
         "sync_worker.js",
+        "site_md3.css",
         "icons/translation.svg"
       ],
       "matches": [

@@ -605,6 +605,172 @@ async function resolveAudioSegmentUrls(soundObj) {
   return urls.length > 0 ? urls : null;
 }
 
+function buildSoundCloudCoverCandidates(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return [];
+  const out = [];
+  const add = (u) => {
+    if (u && !out.includes(u)) out.push(u);
+  };
+  const replacedOrig = clean.replace(/-(?:large|t500x500|t300x300|t200x200|t120x120|t50x50|badge|small|tiny|mini)\.(jpg|jpeg|png|webp)(\?.*)?$/i, '-original.$1$2');
+  const replaced500 = clean.replace(/-(?:large|original|t300x300|t200x200|t120x120|t50x50|badge|small|tiny|mini)\.(jpg|jpeg|png|webp)(\?.*)?$/i, '-t500x500.$1$2');
+  add(replacedOrig);
+  add(replaced500);
+  add(clean);
+  return out;
+}
+
+async function resolveDownloadTranscoding(soundObj) {
+  const transcodings = soundObj?.media?.transcodings || [];
+  const candidates = transcodings.filter((t) => {
+    if (!t || !t.url || t.snipped) return false;
+    const proto = t.format?.protocol || '';
+    const mime = t.format?.mime_type || '';
+    if (proto.includes('encrypted')) return false;
+    return proto === 'progressive' || (proto === 'hls' && (mime.includes('mpeg') || mime.includes('mp4') || mime.includes('ogg')));
+  });
+
+  if (candidates.length === 0) return null;
+
+  candidates.sort((a, b) => {
+    const rank = (t) => {
+      const proto = t.format?.protocol || '';
+      const mime = t.format?.mime_type || '';
+      if (proto === 'progressive' && mime.includes('mpeg')) return 0;
+      if (proto === 'hls' && mime.includes('mpeg')) return 1;
+      if (proto === 'progressive') return 2;
+      if (proto === 'hls' && mime.includes('mp4') && t.preset === 'aac_160k') return 3;
+      if (proto === 'hls' && mime.includes('mp4')) return 4;
+      if (proto === 'hls' && mime.includes('ogg')) return 5;
+      return 6;
+    };
+    return rank(a) - rank(b);
+  });
+
+  for (const chosen of candidates) {
+    try {
+      const streamMeta = await scApiFetch(chosen.url);
+      if (!streamMeta?.url) continue;
+
+      const proto = chosen.format?.protocol || '';
+      const mime = chosen.format?.mime_type || '';
+      let ext = 'mp3';
+      let outMime = 'audio/mpeg';
+      if (mime.includes('mp4') || mime.includes('aac')) {
+        ext = 'm4a';
+        outMime = 'audio/mp4';
+      } else if (mime.includes('ogg') || mime.includes('opus')) {
+        ext = 'ogg';
+        outMime = 'audio/ogg';
+      }
+
+      if (proto === 'progressive') {
+        return { urls: [streamMeta.url], protocol: 'progressive', ext, mime: outMime };
+      }
+
+      const m3u8Res = await fetch(streamMeta.url);
+      if (!m3u8Res.ok) continue;
+      const m3u8 = await m3u8Res.text();
+      const urls = [];
+      const mapMatch = m3u8.match(/#EXT-X-MAP:URI="([^"]+)"/);
+      if (mapMatch && mapMatch[1]) urls.push(mapMatch[1]);
+      for (const line of m3u8.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (trimmed && !trimmed.startsWith('#')) {
+          urls.push(trimmed);
+        }
+      }
+      if (urls.length > 0) {
+        return { urls, protocol: 'hls', ext, mime: outMime };
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+
+async function handleResolveLocalDownload(payload) {
+  const { trackUrl, artist, title, duration, artwork, needAudio = true } = payload || {};
+  const soundObj = await resolveCurrentSoundCloudTrack({ trackUrl, artist, title, duration });
+  const rawArt = soundObj?.artwork_url || soundObj?.user?.avatar_url || artwork || '';
+  const coverUrls = buildSoundCloudCoverCandidates(rawArt);
+  const trackTitle = soundObj?.title || title || 'track';
+  const trackArtist = soundObj?.user?.username || artist || '';
+  const albumName = soundObj?.publisher_metadata?.album_title || '';
+
+  if (!needAudio) {
+    if (coverUrls.length === 0) {
+      return { ok: false, error: 'У этого трека нет обложки' };
+    }
+    return {
+      ok: true,
+      title: trackTitle,
+      artist: trackArtist,
+      album: albumName,
+      coverUrls
+    };
+  }
+
+  if (!soundObj) {
+    return { ok: false, error: 'Не удалось найти трек в SoundCloud API' };
+  }
+
+  const stream = await resolveDownloadTranscoding(soundObj);
+  if (!stream) {
+    return {
+      ok: false,
+      error: 'Этот трек защищён DRM (SoundCloud Go+) или доступен только как превью'
+    };
+  }
+
+  return {
+    ok: true,
+    urls: stream.urls,
+    protocol: stream.protocol,
+    ext: stream.ext,
+    mime: stream.mime,
+    title: trackTitle,
+    artist: trackArtist,
+    album: albumName,
+    coverUrls
+  };
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+async function handleFetchBinaryBase64(url) {
+  const cleanUrl = String(url || '').trim();
+  if (!/^https?:\/\//i.test(cleanUrl)) {
+    return { ok: false, error: 'Invalid URL' };
+  }
+  const res = await fetch(cleanUrl, {
+    referrerPolicy: 'no-referrer',
+    credentials: 'omit',
+    headers: {
+      Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8'
+    }
+  });
+  if (!res.ok) {
+    return { ok: false, status: res.status, error: `HTTP ${res.status}` };
+  }
+  const contentType = (res.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+  const buf = await res.arrayBuffer();
+  const base64 = arrayBufferToBase64(buf);
+  return {
+    ok: true,
+    contentType,
+    base64
+  };
+}
+
 async function ensureOffscreenDocument() {
   if (!chrome.offscreen) return false;
   try {
@@ -1184,7 +1350,7 @@ async function checkManifestUpdate({ force = false } = {}) {
 
 const ADBLOCK_RULESET_ID = 'sc_adblock_rules';
 const ADBLOCK_STORAGE_KEY = 'scLyricsAdblockEnabled';
-const DEFAULT_TELEGRAM_API_BASE = 'https://scapi.runs-at.dev';
+const DEFAULT_TELEGRAM_API_BASE = 'https://soundlyrics.kyni.tech';
 const EXPECTED_BACKEND_VIA = 'Soundlyrics Dev Backend';
 
 function normalizeApiBaseUrl(raw) {
@@ -1206,6 +1372,10 @@ async function getConfiguredTelegramApiBase() {
   try {
     const stored = await chrome.storage.local.get(['scLyricsTelegramApiBase']);
     const custom = normalizeApiBaseUrl(stored?.scLyricsTelegramApiBase || '');
+    if (custom && /^https?:\/\/scapi\.runs-at\.dev(?:\/|$)/i.test(custom)) {
+      chrome.storage.local.set({ scLyricsTelegramApiBase: DEFAULT_TELEGRAM_API_BASE }).catch(() => {});
+      return DEFAULT_TELEGRAM_API_BASE;
+    }
     return custom || DEFAULT_TELEGRAM_API_BASE;
   } catch {
     return DEFAULT_TELEGRAM_API_BASE;
@@ -1493,6 +1663,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     runSyncThroughOffscreenOrLocal(message.payload || {})
       .then((result) => sendResponse({ ok: true, result }))
       .catch((err) => sendResponse({ ok: false, error: err.message || 'Recompute error' }));
+    return true;
+  }
+
+  if (message.type === 'SC_RESOLVE_DOWNLOAD') {
+    handleResolveLocalDownload(message.payload || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'SoundCloud resolve error' }));
+    return true;
+  }
+
+  if (message.type === 'SC_FETCH_BINARY_BASE64') {
+    handleFetchBinaryBase64(message.payload?.url)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Fetch error' }));
     return true;
   }
 
