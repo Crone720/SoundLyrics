@@ -42,6 +42,9 @@ async def run() -> None:
         token=settings.bot_token.get_secret_value(),
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
+    me = await bot.get_me()
+    live_username = (me.username or settings.bot_username).lstrip("@")
+    settings.bot_username = live_username
 
     dp = Dispatcher(storage=MemoryStorage())
     dp["repo"] = repo
@@ -60,6 +63,7 @@ async def run() -> None:
     dp.include_router(track_actions_handler.router)
 
     api_app = create_api_app(bot=bot, repo=repo, settings=settings)
+    api_app.state.bot_username = live_username
     uvicorn_config = uvicorn.Config(
         app=api_app,
         host=settings.api_host,

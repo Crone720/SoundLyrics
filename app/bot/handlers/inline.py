@@ -119,10 +119,10 @@ async def on_inline_query(inline_query: InlineQuery, bot: Bot, settings: Setting
             InlineQueryResultArticle(
                 id="empty_hint",
                 title="Введите название трека или ссылку SoundCloud",
-                description="Например: @soundlyrics_ai never goodbye - i dont like me either",
+                description=f"Например: @{settings.bot_username} never goodbye - i dont like me either",
                 input_message_content=InputTextMessageContent(
                     message_text=(
-                        "Используйте <code>@soundlyrics_ai название трека</code> "
+                        f"Используйте <code>@{settings.bot_username} название трека</code> "
                         "или вставьте ссылку на SoundCloud."
                     )
                 ),

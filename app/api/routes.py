@@ -43,10 +43,11 @@ def _decode_b64_text(raw_b64: str) -> str:
 async def healthcheck(request: Request) -> dict[str, str]:
     """Liveness and backend identity probe for the SoundLyrics extension."""
     settings: Settings = request.app.state.settings
+    live_username = getattr(request.app.state, "bot_username", None) or settings.bot_username
     return {
         "status": "ok",
         "via": "Soundlyrics Dev Backend",
-        "usernamebot": settings.bot_username,
+        "usernamebot": str(live_username).lstrip("@"),
     }
 
 

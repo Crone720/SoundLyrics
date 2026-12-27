@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     )
 
     bot_token: SecretStr
-    bot_username: str = "soundlyrics_ai"
+    bot_username: str = "soundlyrics_ai_bot"
     public_api_url: str = "https://scapi.runs-at.dev"
     admin_ids: str = ""
 
