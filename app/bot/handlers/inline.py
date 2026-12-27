@@ -1,5 +1,3 @@
-"""Telegram Inline Mode handler (@soundlyrics_ai <song name or SoundCloud URL>)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -35,7 +33,7 @@ _placeholder_lock = asyncio.Lock()
 
 
 def _channel_keyboard(settings: Settings) -> InlineKeyboardMarkup:
-    """Build the channel button attached to inline messages."""
+
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -50,7 +48,7 @@ def _channel_keyboard(settings: Settings) -> InlineKeyboardMarkup:
 
 
 async def _get_placeholder_audio_file_id(bot: Bot, settings: Settings, fallback_user_id: int) -> str | None:
-    """Create and cache a tiny 1-second silent MP3 file_id so editMessageMedia can swap it."""
+
     global _placeholder_audio_file_id
     if _placeholder_audio_file_id:
         return _placeholder_audio_file_id
@@ -112,7 +110,7 @@ async def _get_placeholder_audio_file_id(bot: Bot, settings: Settings, fallback_
 
 @router.inline_query()
 async def on_inline_query(inline_query: InlineQuery, bot: Bot, settings: Settings) -> None:
-    """Return an instant audio placeholder result that swaps into the real track."""
+
     query = (inline_query.query or "").strip()
     if not query:
         results = [
@@ -170,7 +168,7 @@ async def _upload_and_get_file_id(
     duration: int | None,
     thumb_bytes: bytes | None,
 ) -> str:
-    """Upload audio silently to obtain a Telegram file_id, then delete the temp message."""
+
     candidate_chats = [user_id]
     for admin_id in settings.admin_ids_set:
         if admin_id not in candidate_chats:
@@ -208,7 +206,7 @@ async def on_chosen_inline_result(
     repo: UserRepository,
     settings: Settings,
 ) -> None:
-    """Download the requested song and replace the placeholder inline audio with real audio."""
+
     inline_message_id = chosen.inline_message_id
     query = (chosen.query or "").strip()
     logger.info(

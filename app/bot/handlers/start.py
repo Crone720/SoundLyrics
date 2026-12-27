@@ -1,5 +1,3 @@
-"""Start command and main menu navigation handlers."""
-
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -20,7 +18,7 @@ async def cmd_start(
     repo: UserRepository,
     settings: Settings,
 ) -> None:
-    """Handle /start and /start connect deep links with Rich Messages."""
+
     if not message.from_user:
         return
     user = await repo.get_or_create(
@@ -42,7 +40,7 @@ async def cb_menu_home(
     repo: UserRepository,
     settings: Settings,
 ) -> None:
-    """Return to the main menu."""
+
     if not callback.from_user or not callback.message:
         return
     user = await repo.get_or_create(

@@ -1,5 +1,3 @@
-"""Async SoundCloud & Inline Mode audio downloader powered by yt-dlp."""
-
 from __future__ import annotations
 
 import asyncio
@@ -24,12 +22,12 @@ ALLOWED_HOSTS = {
 
 
 class DownloadError(Exception):
-    """Raised when a track cannot be validated or downloaded."""
+    pass
 
 
 @dataclass(slots=True)
 class DownloadedTrack:
-    """Metadata and bytes for a downloaded audio track."""
+
 
     audio_bytes: bytes
     filename: str
@@ -42,13 +40,13 @@ class DownloadedTrack:
 
 
 def is_soundcloud_url(value: str) -> bool:
-    """Return True if value looks like a valid SoundCloud URL."""
+
     parsed = urlparse((value or "").strip())
     return parsed.scheme in {"http", "https"} and (parsed.hostname or "").lower() in ALLOWED_HOSTS
 
 
 def validate_soundcloud_url(url: str) -> str:
-    """Validate that the URL belongs to SoundCloud."""
+
     cleaned = url.strip()
     if not is_soundcloud_url(cleaned):
         raise DownloadError("Разрешены только ссылки на SoundCloud")
@@ -56,14 +54,14 @@ def validate_soundcloud_url(url: str) -> str:
 
 
 def _safe_filename(name: str, ext: str) -> str:
-    """Sanitize a string into a safe cross-platform filename."""
+
     cleaned = "".join(ch if ch.isalnum() or ch in " -_.()" else "_" for ch in name).strip()
     cleaned = " ".join(cleaned.split())[:100] or "track"
     return f"{cleaned}.{ext.lstrip('.')}"
 
 
 def _upgrade_artwork_url(url: str | None) -> str | None:
-    """Upgrade SoundCloud thumbnail URL to 500x500 when possible."""
+
     if not url:
         return None
     cleaned = url.strip()
@@ -73,7 +71,7 @@ def _upgrade_artwork_url(url: str | None) -> str | None:
 
 
 def _detect_js_runtimes() -> dict:
-    """Detect available JS runtime for yt-dlp YouTube extraction."""
+
     runtimes: dict = {}
     if shutil.which("deno"):
         runtimes["deno"] = {}
@@ -83,7 +81,7 @@ def _detect_js_runtimes() -> dict:
 
 
 def _build_ydl_opts(tmp_dir: Path, audio_format: str) -> dict:
-    """Build yt-dlp options dictionary."""
+
     postprocessors: list[dict] = []
     if audio_format == "mp3":
         postprocessors.append(
@@ -123,7 +121,7 @@ def _extract_and_download(
     fallback_artwork_url: str = "",
     prefer_fallback_meta: bool = False,
 ) -> DownloadedTrack:
-    """Run yt-dlp synchronously for a URL or ytsearch1 query."""
+
     ydl_opts = _build_ydl_opts(tmp_dir, audio_format)
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -209,7 +207,7 @@ def _download_sync(
     fallback_artist: str = "",
     fallback_artwork_url: str = "",
 ) -> DownloadedTrack:
-    """Download from SoundCloud first, falling back to YouTube if DRM-protected."""
+
     try:
         with tempfile.TemporaryDirectory(prefix="sl_sc_") as tmp:
             return _extract_and_download(
@@ -263,7 +261,7 @@ async def download_soundcloud_track(
     fallback_artist: str = "",
     fallback_artwork_url: str = "",
 ) -> DownloadedTrack:
-    """Download a SoundCloud track asynchronously without blocking the event loop."""
+
     validated_url = validate_soundcloud_url(url)
     try:
         return await asyncio.to_thread(
@@ -286,7 +284,7 @@ async def download_by_query_or_url(
     audio_format: str = "mp3",
     max_duration_sec: int = 1200,
 ) -> DownloadedTrack:
-    """Download a track from a SoundCloud URL or a free-text song query (for Inline Mode)."""
+
     cleaned = (query or "").strip()
     if not cleaned:
         raise DownloadError("Пустой запрос")

@@ -1,5 +1,3 @@
-"""Unified entrypoint running Aiogram 3 polling and FastAPI (uvicorn) together."""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,7 +30,7 @@ logger = logging.getLogger("soundlyrics_bot")
 
 
 async def run() -> None:
-    """Initialize DB pool, Aiogram dispatcher, and FastAPI server."""
+
     started_at = time.time()
     settings = get_settings()
     pool = await create_db_pool(settings)

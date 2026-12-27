@@ -1,5 +1,3 @@
-"""User, track history, and event metrics persistence layer."""
-
 from __future__ import annotations
 
 import secrets
@@ -10,7 +8,7 @@ import aiomysql
 
 @dataclass(slots=True)
 class UserRecord:
-    """Represents a Telegram user connected to SoundLyrics."""
+
 
     telegram_id: int
     username: str | None
@@ -24,7 +22,7 @@ class UserRecord:
 
     @classmethod
     def from_row(cls, row: dict) -> UserRecord:
-        """Build a UserRecord from an aiomysql DictCursor row."""
+
         return cls(
             telegram_id=int(row["telegram_id"]),
             username=row.get("username"),
@@ -40,7 +38,7 @@ class UserRecord:
 
 @dataclass(slots=True)
 class TrackHistoryRecord:
-    """Represents a sent track stored for on-demand lyrics/cover buttons."""
+
 
     id: int
     telegram_id: int
@@ -52,7 +50,7 @@ class TrackHistoryRecord:
 
     @classmethod
     def from_row(cls, row: dict) -> TrackHistoryRecord:
-        """Build a TrackHistoryRecord from an aiomysql DictCursor row."""
+
         return cls(
             id=int(row["id"]),
             telegram_id=int(row["telegram_id"]),
@@ -65,18 +63,18 @@ class TrackHistoryRecord:
 
 
 def generate_secure_token() -> str:
-    """Generate a high-entropy URL-safe token."""
+
     return f"sl_{secrets.token_urlsafe(24)}"
 
 
 class UserRepository:
-    """Async repository for managing users, tokens, tracks, and metrics."""
+
 
     def __init__(self, pool: aiomysql.Pool) -> None:
         self._pool = pool
 
     async def get_by_telegram_id(self, telegram_id: int) -> UserRecord | None:
-        """Fetch a user by Telegram ID."""
+
         query = "SELECT * FROM users WHERE telegram_id = %s LIMIT 1"
         async with self._pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
@@ -85,7 +83,7 @@ class UserRepository:
         return UserRecord.from_row(row) if row else None
 
     async def get_by_token(self, token: str) -> UserRecord | None:
-        """Fetch a user by unique extension token."""
+
         cleaned = token.strip()
         if not cleaned:
             return None
@@ -102,7 +100,7 @@ class UserRepository:
         username: str | None = None,
         first_name: str | None = None,
     ) -> UserRecord:
-        """Return existing user or create a new one with a unique token."""
+
         existing = await self.get_by_telegram_id(telegram_id)
         if existing:
             if existing.username != username or existing.first_name != first_name:
@@ -135,7 +133,7 @@ class UserRepository:
         )
 
     async def regenerate_token(self, telegram_id: int) -> str:
-        """Issue a fresh token and invalidate the previous one."""
+
         new_token = generate_secure_token()
         query = "UPDATE users SET token = %s, is_connected = 0 WHERE telegram_id = %s"
         async with self._pool.acquire() as conn:
@@ -144,14 +142,14 @@ class UserRepository:
         return new_token
 
     async def mark_connected(self, telegram_id: int) -> None:
-        """Mark the user's extension as connected."""
+
         query = "UPDATE users SET is_connected = 1 WHERE telegram_id = %s"
         async with self._pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(query, (telegram_id,))
 
     async def set_audio_format(self, telegram_id: int, audio_format: str) -> str:
-        """Update preferred audio format ('mp3' or 'original')."""
+
         normalized = "original" if audio_format == "original" else "mp3"
         query = "UPDATE users SET audio_format = %s WHERE telegram_id = %s"
         async with self._pool.acquire() as conn:
@@ -160,7 +158,7 @@ class UserRepository:
         return normalized
 
     async def toggle_caption(self, telegram_id: int) -> bool:
-        """Toggle track caption visibility in Telegram messages."""
+
         user = await self.get_by_telegram_id(telegram_id)
         next_val = not user.show_caption if user else True
         query = "UPDATE users SET show_caption = %s WHERE telegram_id = %s"
@@ -170,14 +168,14 @@ class UserRepository:
         return next_val
 
     async def increment_tracks_sent(self, telegram_id: int) -> None:
-        """Increment sent tracks counter."""
+
         query = "UPDATE users SET tracks_sent = tracks_sent + 1 WHERE telegram_id = %s"
         async with self._pool.acquire() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(query, (telegram_id,))
 
     async def increment_lyrics_sent(self, telegram_id: int) -> None:
-        """Increment sent lyrics counter."""
+
         query = "UPDATE users SET lyrics_sent = lyrics_sent + 1 WHERE telegram_id = %s"
         async with self._pool.acquire() as conn:
             async with conn.cursor() as cur:
@@ -192,7 +190,7 @@ class UserRepository:
         cover_url: str | None,
         duration: int | None,
     ) -> int:
-        """Persist track metadata so inline lyrics/cover buttons always work."""
+
         query = (
             "INSERT INTO tracks_history (telegram_id, title, artist, source_url, cover_url, duration) "
             "VALUES (%s, %s, %s, %s, %s, %s)"
@@ -213,7 +211,7 @@ class UserRepository:
                 return int(cur.lastrowid)
 
     async def get_track_history(self, track_id: int) -> TrackHistoryRecord | None:
-        """Fetch saved track metadata by ID."""
+
         query = "SELECT * FROM tracks_history WHERE id = %s LIMIT 1"
         async with self._pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
@@ -228,7 +226,7 @@ class UserRepository:
         event_name: str,
         meta: str | None = None,
     ) -> None:
-        """Record a user click, command, or API event for bot analytics."""
+
         query = (
             "INSERT INTO bot_events (telegram_id, event_type, event_name, meta) "
             "VALUES (%s, %s, %s, %s)"
@@ -246,7 +244,7 @@ class UserRepository:
                 )
 
     async def get_all_user_ids(self) -> list[int]:
-        """Return all registered Telegram user IDs for broadcasting."""
+
         query = "SELECT telegram_id FROM users"
         async with self._pool.acquire() as conn:
             async with conn.cursor() as cur:
@@ -255,7 +253,7 @@ class UserRepository:
         return [int(r[0]) for r in rows]
 
     async def get_user_metrics(self) -> dict:
-        """Aggregate user activity and top clicked actions."""
+
         async with self._pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(
@@ -301,7 +299,7 @@ class UserRepository:
         }
 
     async def get_bot_stats(self) -> dict:
-        """Aggregate global bot delivery and event statistics."""
+
         async with self._pool.acquire() as conn:
             async with conn.cursor(aiomysql.DictCursor) as cur:
                 await cur.execute(

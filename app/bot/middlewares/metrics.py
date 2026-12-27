@@ -1,5 +1,3 @@
-"""Aiogram middleware that tracks user commands and inline button clicks."""
-
 from __future__ import annotations
 
 import logging
@@ -14,7 +12,7 @@ logger = logging.getLogger("soundlyrics_bot.metrics")
 
 
 def _normalize_callback_name(data: str) -> str:
-    """Group parameterized callbacks like track:lyrics:42 -> track:lyrics."""
+
     parts = data.split(":")
     if len(parts) >= 3 and parts[0] == "track":
         return f"{parts[0]}:{parts[1]}"
@@ -22,7 +20,7 @@ def _normalize_callback_name(data: str) -> str:
 
 
 class MetricsMiddleware(BaseMiddleware):
-    """Logs every command and callback click into MySQL bot_events."""
+
 
     def __init__(self, repo: UserRepository) -> None:
         self._repo = repo

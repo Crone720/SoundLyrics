@@ -1,5 +1,3 @@
-"""Server-side handlers for inline buttons under sent audio tracks."""
-
 from __future__ import annotations
 
 import html
@@ -21,7 +19,7 @@ router = Router(name="track_actions")
 
 
 def _parse_track_id(data: str) -> int | None:
-    """Extract numeric track ID from callback_data like 'track:lyrics:12'."""
+
     parts = data.split(":")
     if len(parts) == 3 and parts[2].isdigit():
         return int(parts[2])
@@ -34,7 +32,7 @@ async def cb_track_lyrics(
     bot: Bot,
     repo: UserRepository,
 ) -> None:
-    """Send lyrics as a readable text message AND attach a .txt file in LRC format."""
+
     if not callback.from_user or not callback.data:
         return
     track_id = _parse_track_id(callback.data)
@@ -69,7 +67,7 @@ async def cb_track_lyrics(
     lrc_text = found.synced_lyrics or found.plain_lyrics
     header = f"<b>{html.escape(track.artist)}</b> — {html.escape(track.title)}\n\n"
 
-    # 1. Send readable plain text as Telegram message(s)
+
     if plain_text:
         escaped_body = html.escape(plain_text)
         max_chunk = 3900
@@ -83,7 +81,7 @@ async def cb_track_lyrics(
                     text=escaped_body[i : i + max_chunk],
                 )
 
-    # 2. Attach .txt file in LRC format
+
     stem = _safe_file_stem(track.artist, track.title)
     lrc_header = f"[ti:{track.title}]\n[ar:{track.artist}]\n"
     file_body = lrc_text if lrc_text.startswith("[ti:") else f"{lrc_header}{lrc_text}"
@@ -102,7 +100,7 @@ async def cb_track_cover(
     bot: Bot,
     repo: UserRepository,
 ) -> None:
-    """Download clean square track cover on the server and send it as a normal photo."""
+
     if not callback.from_user or not callback.data:
         return
     track_id = _parse_track_id(callback.data)

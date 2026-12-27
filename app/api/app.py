@@ -1,5 +1,3 @@
-"""FastAPI application factory."""
-
 from __future__ import annotations
 
 from aiogram import Bot
@@ -12,7 +10,7 @@ from app.database.repository import UserRepository
 
 
 def create_api_app(bot: Bot, repo: UserRepository, settings: Settings) -> FastAPI:
-    """Create and configure the FastAPI application."""
+
     app = FastAPI(
         title="SoundLyrics Telegram API",
         version="1.0.0",

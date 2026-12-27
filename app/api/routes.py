@@ -1,5 +1,3 @@
-"""FastAPI v1 routes for SoundLyrics extension integration."""
-
 from __future__ import annotations
 
 import base64
@@ -29,7 +27,7 @@ router = APIRouter(prefix="/v1", tags=["v1"])
 
 
 def _decode_b64_text(raw_b64: str) -> str:
-    """Decode UTF-8 text from base64."""
+
     try:
         return base64.b64decode(raw_b64.encode("ascii")).decode("utf-8")
     except Exception as exc:
@@ -41,7 +39,7 @@ def _decode_b64_text(raw_b64: str) -> str:
 
 @router.get("/health")
 async def healthcheck(request: Request) -> dict[str, str]:
-    """Liveness and backend identity probe for the SoundLyrics extension."""
+
     settings: Settings = request.app.state.settings
     live_username = getattr(request.app.state, "bot_username", None) or settings.bot_username
     return {
@@ -53,7 +51,7 @@ async def healthcheck(request: Request) -> dict[str, str]:
 
 @router.post("/welcome", response_model=WelcomeResponse)
 async def welcome(payload: WelcomeRequest, request: Request) -> WelcomeResponse:
-    """Verify extension token and send welcome confirmation in Telegram."""
+
     repo: UserRepository = request.app.state.repo
     bot: Bot = request.app.state.bot
 
@@ -89,7 +87,7 @@ async def welcome(payload: WelcomeRequest, request: Request) -> WelcomeResponse:
 
 @router.post("/sendMusic", response_model=SendMusicResponse)
 async def send_music(payload: SendMusicRequest, request: Request) -> SendMusicResponse:
-    """Download a SoundCloud track and deliver it to the user's Telegram chat."""
+
     repo: UserRepository = request.app.state.repo
     bot: Bot = request.app.state.bot
     settings: Settings = request.app.state.settings
@@ -147,7 +145,7 @@ async def send_music(payload: SendMusicRequest, request: Request) -> SendMusicRe
 
 @router.post("/sendLyrics", response_model=SendLyricsResponse)
 async def send_lyrics(payload: SendLyricsRequest, request: Request) -> SendLyricsResponse:
-    """Deliver lyrics (.lrc or .txt, original or translated) as a file in Telegram."""
+
     repo: UserRepository = request.app.state.repo
     bot: Bot = request.app.state.bot
 

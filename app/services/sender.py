@@ -1,5 +1,3 @@
-"""Telegram delivery helpers for welcome, Rich Audio tracks, and lyrics files."""
-
 from __future__ import annotations
 
 import html
@@ -45,14 +43,14 @@ LYRICS_META: dict[str, tuple[str, str, str]] = {
 
 
 def _safe_file_stem(artist: str, title: str) -> str:
-    """Build a safe filename stem from artist and track title."""
+
     base = f"{artist} - {title}".strip(" -") if artist else title.strip()
     cleaned = "".join(ch if ch.isalnum() or ch in " -_.()" else "_" for ch in base).strip()
     return " ".join(cleaned.split())[:90] or "lyrics"
 
 
 def build_track_actions_keyboard(track_id: int) -> InlineKeyboardMarkup:
-    """Fallback inline keyboard under delivered audio track."""
+
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -71,7 +69,7 @@ def build_track_actions_keyboard(track_id: int) -> InlineKeyboardMarkup:
 
 
 async def send_welcome_message(bot: Bot, user: UserRecord) -> None:
-    """Send confirmation message to Telegram when extension connects."""
+
     await bot.send_message(chat_id=user.telegram_id, text=WELCOME_TEXT)
 
 
@@ -85,10 +83,10 @@ async def send_music_to_user(
     artist: str = "",
     artwork_url: str = "",
 ) -> dict[str, str]:
-    """Download a track and deliver it inside a Rich Message with in-bubble buttons."""
+
     await bot.send_chat_action(chat_id=user.telegram_id, action=ChatAction.UPLOAD_DOCUMENT)
 
-    # Always try to resolve a clean square SoundCloud cover via oEmbed if not provided
+
     clean_cover_url = artwork_url.strip() if artwork_url else ""
     if not clean_cover_url or "sndcdn.com" not in clean_cover_url:
         oembed_cover = await fetch_soundcloud_oembed_cover(track_url)
@@ -120,7 +118,7 @@ async def send_music_to_user(
     audio_file = BufferedInputFile(track.audio_bytes, filename=track.filename)
     thumb_file = BufferedInputFile(thumb_bytes, filename="cover.jpg") if thumb_bytes else None
 
-    # Build Rich Message so buttons are rendered directly INSIDE the message bubble
+
     blocks: list = [
         InputRichBlockAudio(
             audio=InputMediaAudio(
@@ -210,7 +208,7 @@ async def send_lyrics_to_user(
     title: str = "",
     artist: str = "",
 ) -> dict[str, str]:
-    """Send lyrics as a .lrc or .txt file to Telegram."""
+
     ext, suffix, label = LYRICS_META[fmt]
     stem = _safe_file_stem(artist, title)
     filename = f"{stem}{suffix}.{ext}"

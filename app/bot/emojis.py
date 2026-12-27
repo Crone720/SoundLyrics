@@ -1,5 +1,3 @@
-"""Button emoji registry supporting Telegram custom_emoji_id with Unicode fallback."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -7,7 +5,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class ButtonEmoji:
-    """Holds optional Telegram custom_emoji_id and fallback Unicode emoji."""
+
 
     fallback: str
     custom_id: str | None = None

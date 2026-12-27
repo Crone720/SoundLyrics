@@ -1,5 +1,3 @@
-"""Token display and regeneration handlers."""
-
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -13,7 +11,7 @@ router = Router(name="token")
 
 @router.callback_query(F.data == "menu:token")
 async def cb_show_token(callback: CallbackQuery, repo: UserRepository) -> None:
-    """Show the user's current connection token."""
+
     if not callback.from_user or not callback.message:
         return
     user = await repo.get_or_create(
@@ -27,7 +25,7 @@ async def cb_show_token(callback: CallbackQuery, repo: UserRepository) -> None:
 
 @router.callback_query(F.data == "token:confirm_regen")
 async def cb_confirm_regen(callback: CallbackQuery) -> None:
-    """Ask confirmation before rotating the token."""
+
     if not callback.message:
         return
     await callback.message.edit_text(rich_message=build_regen_confirm_rich())
@@ -36,7 +34,7 @@ async def cb_confirm_regen(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "token:regen")
 async def cb_regen_token(callback: CallbackQuery, repo: UserRepository) -> None:
-    """Generate a new token and display it."""
+
     if not callback.from_user or not callback.message:
         return
     user = await repo.get_or_create(

@@ -1,5 +1,3 @@
-"""Rich Message builders with in-bubble pill buttons matching Telegram Bot API 10+."""
-
 from __future__ import annotations
 
 from aiogram.types import (
@@ -23,7 +21,7 @@ from app.database.repository import UserRecord
 
 
 def _button_label(text: str, emoji_key: str | None = None):
-    """Build RichTextUnion label with custom_emoji_id or Unicode fallback."""
+
     emoji = BUTTON_EMOJIS.get(emoji_key) if emoji_key else None
     if emoji and emoji.custom_id:
         return [
@@ -47,7 +45,7 @@ def make_rich_button(
     style: str | None = None,
     emoji_key: str | None = None,
 ) -> RichMessageButton:
-    """Create a styled RichMessageButton rendered inside the message bubble."""
+
     kwargs: dict = {"text": _button_label(text, emoji_key)}
     if callback_data is not None:
         kwargs["callback_data"] = callback_data
@@ -61,7 +59,7 @@ def make_rich_button(
 
 
 def build_main_menu_rich(user: UserRecord, settings: Settings) -> InputRichMessage:
-    """Build the main menu as a single Rich Message with in-bubble pill buttons."""
+
     primary_label = "Мой токен подключения" if user.is_connected else "Подключить расширение"
     status_text = "Подключено" if user.is_connected else "Не подключено"
     fmt_text = "MP3 320 kbps" if user.audio_format == "mp3" else "Оригинал"
@@ -135,7 +133,7 @@ def build_main_menu_rich(user: UserRecord, settings: Settings) -> InputRichMessa
 
 
 def build_token_rich(user: UserRecord) -> InputRichMessage:
-    """Build the token connection screen as a Rich Message with one-tap copy."""
+
     return InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text="Подключение SoundLyrics", size=1),
@@ -191,7 +189,7 @@ def build_token_rich(user: UserRecord) -> InputRichMessage:
 
 
 def build_regen_confirm_rich() -> InputRichMessage:
-    """Build confirmation Rich Message before rotating a token."""
+
     return InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text="Перевыпустить токен?", size=1),
@@ -221,7 +219,7 @@ def build_regen_confirm_rich() -> InputRichMessage:
 
 
 def build_settings_rich(user: UserRecord) -> InputRichMessage:
-    """Build bot settings screen as a Rich Message."""
+
     fmt_val = "MP3 320 kbps" if user.audio_format == "mp3" else "Оригинал"
     cap_val = "Вкл" if user.show_caption else "Выкл"
 

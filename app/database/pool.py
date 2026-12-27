@@ -1,5 +1,3 @@
-"""Async MySQL connection pool and schema initialization."""
-
 from __future__ import annotations
 
 import aiomysql
@@ -53,7 +51,7 @@ SCHEMA_STATEMENTS = [
 
 
 async def create_db_pool(settings: Settings) -> aiomysql.Pool:
-    """Create localhost-only aiomysql pool and ensure tables exist."""
+
     pool = await aiomysql.create_pool(
         host=settings.mysql_host,
         port=settings.mysql_port,

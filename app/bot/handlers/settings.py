@@ -1,5 +1,3 @@
-"""Bot preferences handlers (audio format and caption visibility)."""
-
 from __future__ import annotations
 
 from aiogram import F, Router
@@ -13,7 +11,7 @@ router = Router(name="settings")
 
 @router.callback_query(F.data == "menu:settings")
 async def cb_open_settings(callback: CallbackQuery, repo: UserRepository) -> None:
-    """Open settings view."""
+
     if not callback.from_user or not callback.message:
         return
     user = await repo.get_or_create(
@@ -27,7 +25,7 @@ async def cb_open_settings(callback: CallbackQuery, repo: UserRepository) -> Non
 
 @router.callback_query(F.data == "settings:toggle_format")
 async def cb_toggle_format(callback: CallbackQuery, repo: UserRepository) -> None:
-    """Toggle between MP3 320 kbps and original audio format."""
+
     if not callback.from_user or not callback.message:
         return
     user = await repo.get_or_create(
@@ -43,7 +41,7 @@ async def cb_toggle_format(callback: CallbackQuery, repo: UserRepository) -> Non
 
 @router.callback_query(F.data == "settings:toggle_caption")
 async def cb_toggle_caption(callback: CallbackQuery, repo: UserRepository) -> None:
-    """Toggle track caption visibility."""
+
     if not callback.from_user or not callback.message:
         return
     user = await repo.get_or_create(

@@ -1,5 +1,3 @@
-"""Rich Message Admin Panel: server metrics, user analytics, stats, broadcast, updater."""
-
 from __future__ import annotations
 
 import asyncio
@@ -45,19 +43,19 @@ UPGRADE_PACKAGES = [
 
 
 class BroadcastStates(StatesGroup):
-    """FSM states for composing and confirming a broadcast message."""
+
 
     waiting_content = State()
     confirm = State()
 
 
 def _is_admin(user_id: int | None, settings: Settings) -> bool:
-    """Return True if the Telegram user ID is listed in ADMIN_IDS."""
+
     return user_id is not None and user_id in settings.admin_ids_set
 
 
 def _format_uptime(seconds: float) -> str:
-    """Format seconds into compact human-readable uptime."""
+
     total = int(max(0, seconds))
     days, rem = divmod(total, 86400)
     hours, rem = divmod(rem, 3600)
@@ -70,7 +68,7 @@ def _format_uptime(seconds: float) -> str:
 
 
 def _build_admin_home_rich() -> InputRichMessage:
-    """Build main Admin Panel Rich Message."""
+
     return InputRichMessage(
         blocks=[
             InputRichBlockSectionHeading(text="Админ-панель", size=1),
@@ -127,7 +125,7 @@ def _build_admin_home_rich() -> InputRichMessage:
 
 
 async def _check_systemd_active(service: str) -> str:
-    """Return compact systemd unit status."""
+
     try:
         proc = await asyncio.create_subprocess_exec(
             "systemctl",
@@ -144,7 +142,7 @@ async def _check_systemd_active(service: str) -> str:
 
 @router.message(Command("admin"))
 async def cmd_admin(message: Message, settings: Settings, state: FSMContext) -> None:
-    """Open admin panel via /admin command."""
+
     if not _is_admin(message.from_user.id if message.from_user else None, settings):
         return
     await state.clear()
@@ -157,7 +155,7 @@ async def cb_admin_home(
     settings: Settings,
     state: FSMContext,
 ) -> None:
-    """Return to Admin Panel home screen."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -174,7 +172,7 @@ async def cb_admin_server(
     settings: Settings,
     bot_started_at: float,
 ) -> None:
-    """Show live VPS CPU, RAM, Disk, uptime, and service health."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -256,7 +254,7 @@ async def cb_admin_users(
     settings: Settings,
     repo: UserRepository,
 ) -> None:
-    """Show user engagement metrics and most clicked buttons."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -334,7 +332,7 @@ async def cb_admin_stats(
     settings: Settings,
     repo: UserRepository,
 ) -> None:
-    """Show overall delivery and event statistics."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -396,7 +394,7 @@ async def cb_admin_broadcast_start(
     settings: Settings,
     state: FSMContext,
 ) -> None:
-    """Start broadcast composition flow."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -435,7 +433,7 @@ async def msg_broadcast_receive(
     repo: UserRepository,
     state: FSMContext,
 ) -> None:
-    """Store admin broadcast message and ask for confirmation."""
+
     if not _is_admin(message.from_user.id if message.from_user else None, settings):
         return
 
@@ -484,7 +482,7 @@ async def cb_admin_broadcast_confirm(
     repo: UserRepository,
     state: FSMContext,
 ) -> None:
-    """Execute broadcast to all registered users with gentle rate-limiting."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -549,7 +547,7 @@ async def cb_admin_broadcast_confirm(
 
 
 def _get_pkg_versions_text() -> str:
-    """Return formatted installed versions of core dependencies."""
+
     lines = []
     for pkg in UPGRADE_PACKAGES:
         try:
@@ -562,7 +560,7 @@ def _get_pkg_versions_text() -> str:
 
 @router.callback_query(F.data == "admin:deps")
 async def cb_admin_deps(callback: CallbackQuery, settings: Settings) -> None:
-    """Show installed dependency versions and upgrade action."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -610,7 +608,7 @@ async def cb_admin_deps(callback: CallbackQuery, settings: Settings) -> None:
 
 @router.callback_query(F.data == "admin:deps_run")
 async def cb_admin_deps_run(callback: CallbackQuery, settings: Settings) -> None:
-    """Run pip install --upgrade for core dependencies asynchronously."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):
@@ -679,7 +677,7 @@ async def cb_admin_deps_run(callback: CallbackQuery, settings: Settings) -> None
 
 @router.callback_query(F.data == "admin:restart")
 async def cb_admin_restart(callback: CallbackQuery, settings: Settings) -> None:
-    """Trigger graceful process exit so systemd restarts the bot cleanly."""
+
     if not callback.from_user or not callback.message:
         return
     if not _is_admin(callback.from_user.id, settings):

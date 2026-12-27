@@ -1,5 +1,3 @@
-"""Application configuration loaded from environment variables."""
-
 from functools import lru_cache
 
 from pydantic import SecretStr
@@ -7,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Typed application settings with SecretStr protection for credentials."""
+
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -36,7 +34,7 @@ class Settings(BaseSettings):
 
     @property
     def admin_ids_set(self) -> set[int]:
-        """Parse comma-separated ADMIN_IDS into a set of integers."""
+
         result: set[int] = set()
         for chunk in self.admin_ids.split(","):
             part = chunk.strip()
@@ -47,5 +45,5 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return cached settings instance."""
+
     return Settings()

@@ -1,5 +1,3 @@
-"""Server-side LRCLIB lyrics fetcher and clean SoundCloud cover downloader."""
-
 from __future__ import annotations
 
 import re
@@ -13,7 +11,7 @@ USER_AGENT = "SoundLyricsBot/1.0.0 (https://github.com/Crone720/SoundLyrics)"
 
 @dataclass(slots=True)
 class LyricsLookupResult:
-    """Resolved lyrics from LRCLIB."""
+
 
     track_name: str
     artist_name: str
@@ -22,14 +20,14 @@ class LyricsLookupResult:
 
 
 def _clean_query_part(value: str) -> str:
-    """Strip common SoundCloud noise tags from titles for cleaner search."""
+
     cleaned = re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", value or "")
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned or (value or "").strip()
 
 
 def strip_lrc_timestamps(lrc_text: str) -> str:
-    """Convert synced LRC text into clean readable plain lyrics."""
+
     lines = []
     for raw_line in (lrc_text or "").splitlines():
         line = re.sub(r"^\[[a-zA-Z]{2,}:[^\]]*\]\s*$", "", raw_line).strip()
@@ -46,7 +44,7 @@ async def fetch_lyrics_from_lrclib(
     title: str,
     duration: int | None = None,
 ) -> LyricsLookupResult | None:
-    """Fetch synced or plain lyrics from LRCLIB by artist/title."""
+
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     clean_title = _clean_query_part(title)
     clean_artist = _clean_query_part(artist)
@@ -115,7 +113,7 @@ async def fetch_lyrics_from_lrclib(
 
 
 async def fetch_soundcloud_oembed_cover(source_url: str) -> str | None:
-    """Fetch clean square SoundCloud artwork URL via public oEmbed (works even for DRM tracks)."""
+
     if not source_url or "soundcloud.com" not in source_url.lower():
         return None
     timeout = aiohttp.ClientTimeout(total=10)
@@ -137,7 +135,7 @@ async def fetch_soundcloud_oembed_cover(source_url: str) -> str | None:
 
 
 async def download_cover_bytes(cover_url: str) -> bytes | None:
-    """Download clean cover image bytes (preferring SoundCloud 500x500 square artwork)."""
+
     if not cover_url:
         return None
     candidates = [cover_url]

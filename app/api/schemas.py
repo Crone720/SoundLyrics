@@ -1,5 +1,3 @@
-"""Pydantic request and response schemas for the SoundLyrics API."""
-
 from __future__ import annotations
 
 from typing import Literal
@@ -8,13 +6,13 @@ from pydantic import BaseModel, Field
 
 
 class WelcomeRequest(BaseModel):
-    """Payload for connecting the extension with a bot token."""
+
 
     token: str = Field(..., min_length=8, max_length=128)
 
 
 class WelcomeResponse(BaseModel):
-    """Response returned on successful token verification."""
+
 
     ok: bool = True
     message: str
@@ -23,7 +21,7 @@ class WelcomeResponse(BaseModel):
 
 
 class SendMusicRequest(BaseModel):
-    """Payload for sending a SoundCloud track to Telegram."""
+
 
     token: str = Field(..., min_length=8, max_length=128)
     url: str | None = Field(default=None, max_length=2048)
@@ -34,7 +32,7 @@ class SendMusicRequest(BaseModel):
 
 
 class SendMusicResponse(BaseModel):
-    """Response returned after delivering an audio track."""
+
 
     ok: bool = True
     title: str
@@ -43,7 +41,7 @@ class SendMusicResponse(BaseModel):
 
 
 class SendLyricsRequest(BaseModel):
-    """Payload for sending lyrics (.lrc or .txt) to Telegram."""
+
 
     token: str = Field(..., min_length=8, max_length=128)
     format: Literal["lrc", "lrc_translate", "text", "text_translate"]
@@ -54,7 +52,7 @@ class SendLyricsRequest(BaseModel):
 
 
 class SendLyricsResponse(BaseModel):
-    """Response returned after delivering a lyrics file."""
+
 
     ok: bool = True
     filename: str
