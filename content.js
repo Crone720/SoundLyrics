@@ -59,6 +59,7 @@
     translationEnabled: false,
     translationLang: 'auto',
     translationMode: 'under',
+    wordAnnotMode: 'hover',
     translationActive: false,
     romanizeEnabled: false,
     karaokeEnabled: true,
@@ -286,6 +287,18 @@ function debugLog(...args) {
       return;
     }
 
+    if (state.lyrics.meta.exactScMatch || state.lyrics.meta.source === 'creator') {
+      state.lyrics.identity = {
+        verified: true,
+        reason: state.lyrics.meta.exactScMatch ? 'community-exact-sc-id' : 'creator-local'
+      };
+      if (state.lyrics.alternativesOpen && !state.lyrics.alternativesFetched) {
+        state.lyrics.alternativesOpen = false;
+      }
+      updateAlternativesUI();
+      return;
+    }
+
     const searchMeta =
       state.lyrics.searchMeta ||
       LyricsSearch.parseTrackMetadata(
@@ -359,8 +372,46 @@ function debugLog(...args) {
     applySyncResult(result, 0);
   }
 
+  function shouldSkipAudioWarpForCurrentLyrics() {
+    const m = state.lyrics.meta;
+    return Boolean(m && (m.exactScMatch || m.source === 'creator'));
+  }
+
+  function applyDirectExactTimeline() {
+    const offset = Number(state.manualOffsetSec) || 0;
+    const lines = state.lyrics.rawLines.map((l) => {
+      const baseTime = Number.isFinite(l.rawTime) ? l.rawTime : (Number(l.time) || 0);
+      const shifted = Math.max(0, baseTime + offset);
+      const words = Array.isArray(l.words)
+        ? l.words.map((w) => ({
+            ...w,
+            startSec: Math.max(0, (Number(w.startSec) || 0) + offset),
+            endSec: Math.max(0, (Number(w.endSec) || 0) + offset)
+          }))
+        : l.words;
+      return { ...l, time: shifted, words };
+    });
+    const label = state.lyrics.meta?.source === 'creator'
+      ? 'Lyrics Creator (точные тайминги)'
+      : 'SoundLyrics DB (точное совпадение по SoundCloud ID, без DSP-варпинга)';
+    applySyncResult({
+      lines,
+      diagnostics: {
+        audioStatus: label,
+        speedRatio: 1,
+        offsetSec: offset,
+        anchorsAccepted: 0,
+        logs: [label]
+      }
+    }, 0);
+  }
+
   function triggerProgressiveSync() {
     if (state.lyrics.mode !== 'synced' || state.lyrics.rawLines.length === 0) return;
+    if (shouldSkipAudioWarpForCurrentLyrics()) {
+      applyDirectExactTimeline();
+      return;
+    }
     const requestKey = state.trackKey;
 
     runLocalParametricFallbackSync();
@@ -397,6 +448,10 @@ function debugLog(...args) {
 
   function recomputeLyricsTimeline() {
     if (state.lyrics.mode !== 'synced' || state.lyrics.rawLines.length === 0) return;
+    if (shouldSkipAudioWarpForCurrentLyrics()) {
+      applyDirectExactTimeline();
+      return;
+    }
     const requestKey = state.trackKey;
 
     chrome.runtime.sendMessage(
@@ -952,7 +1007,7 @@ function getChosenStorageTrackId() {
         .split(/\r?\n/)
         .map((line) =>
           line
-            .replace(/^\[(?:ti|ar|al|au|by|offset|re|ve|length):[^\]]*\]$/i, '')
+            .replace(/^\[[a-zA-Z_][a-zA-Z0-9_-]*:[^\]]*\]$/i, '')
             .replace(/\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/g, '')
             .replace(/<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>/g, '')
             .trim()
@@ -989,6 +1044,8 @@ function getChosenStorageTrackId() {
       syncLevel: record.syncLevel || '',
       hasWordTiming: Boolean(record.hasWordTiming),
       sourceLabel: record.sourceLabel || '',
+      author: record.author || '',
+      exactScMatch: Boolean(record.exactScMatch),
       savedAt: Date.now()
     };
   }
@@ -1008,8 +1065,8 @@ function getChosenStorageTrackId() {
     });
   }
 
-  function saveChosenRecordForTrack(record) {
-    const idKey = getChosenStorageTrackId();
+  function saveChosenRecordForTrack(record, explicitTrackId = '') {
+    const idKey = String(explicitTrackId || '').trim() || getChosenStorageTrackId();
     if (!idKey || !record || !chrome.storage?.local) return;
     chrome.storage.local.get([CHOSEN_LYRICS_STORAGE_KEY], (res) => {
       const map = (res && res[CHOSEN_LYRICS_STORAGE_KEY]) || {};
@@ -1319,7 +1376,7 @@ function getChosenStorageTrackId() {
   }
 
   function fetchLyricsForCurrentTrack() {
-    const { artist, title, duration, trackUrl } = state.track;
+    const { artist, title, duration, trackUrl, scTrackId } = state.track;
     if (!title) {
       state.lyrics.status = 'idle';
       renderLyrics();
@@ -1404,7 +1461,7 @@ function getChosenStorageTrackId() {
       chrome.runtime.sendMessage(
         {
           type: 'LRCLIB_FIND',
-          payload: { artist, title, duration, trackUrl, enableLiriQo: state.useLiriQoFallback }
+          payload: { artist, title, duration, trackUrl, scTrackId: scTrackId || '', enableLiriQo: state.useLiriQoFallback }
         },
         (response) => finishWithFindResponse(savedRecord, response)
       );
@@ -1500,15 +1557,33 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
   }
 
   const DISCORD_PAUSE_TIMEOUT_MS = 5 * 60 * 1000;
+  const DISCORD_LYRIC_MIN_INTERVAL_MS = 1200;
+  const DISCORD_SEEK_DRIFT_THRESHOLD_SEC = 2.5;
   let discordToastTimer = null;
   let discordErrorToastDismissed = false;
   let lastDiscordSentSig = '';
+  let lastDiscordSentBaseSig = '';
+  let lastDiscordSentLyricKey = '';
   let lastDiscordSentAt = 0;
   let lastDiscordSentTime = 0;
+  let lastDiscordSentPlaying = false;
   let discordHasPlayedInSession = false;
   let discordWasPlaying = false;
   let discordPausedAt = 0;
   let discordPausedUrl = '';
+
+  function normalizeDiscordLyricKey(line) {
+    return String(line || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function resetDiscordSendCache() {
+    lastDiscordSentSig = '';
+    lastDiscordSentBaseSig = '';
+    lastDiscordSentLyricKey = '';
+    lastDiscordSentAt = 0;
+    lastDiscordSentTime = 0;
+    lastDiscordSentPlaying = false;
+  }
 
   function renderLastUpdateUI() {
     const curVer = chrome.runtime?.getManifest?.()?.version || '1.0.1';
@@ -1603,6 +1678,8 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     state.discordError = res.error || '';
     if (state.discordConnected) {
       discordErrorToastDismissed = false;
+    } else {
+      resetDiscordSendCache();
     }
     renderDiscordSettingsUI();
     if (!state.discordEnabled || !state.isOpen) return;
@@ -1649,8 +1726,9 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     }
     if (idx < 0) return '';
     const line = lines[idx];
-    if (!line || !line.text) return '♪ •••';
-    return String(line.text).trim().slice(0, 128);
+    const cleanText = line && line.text ? String(line.text).replace(/\s+/g, ' ').trim() : '';
+    if (!cleanText) return '♪ •••';
+    return cleanText.slice(0, 128);
   }
 
   const DEFAULT_SOUNDCLOUD_ICON_URL = 'https://raw.githubusercontent.com/Crone720/SoundLyrics/main/icons/soundcloud_md3.png';
@@ -1996,28 +2074,62 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     if (!state.discordConnected && !forceSend && nowMs - lastDiscordSentAt < 15000) return;
 
     const mode = resolveDiscordActivityMode(nowMs);
-    const curSec = Math.round(state.track?.currentTime || 0);
+    const isPlaying = Boolean(state.track?.isPlaying);
+    const curSec = mode === 'track'
+      ? Math.max(0, isPlaying ? getInterpolatedCurrentTime() : (Number(state.track?.currentTime) || 0))
+      : 0;
     const lyricLine = mode === 'track' ? getCurrentDiscordLyricLine() : '';
+    const lyricKey = normalizeDiscordLyricKey(lyricLine);
     const pageActivity = mode === 'browsing' ? getSoundCloudPageActivity() : null;
     const playlist = mode === 'track' ? getCurrentPlaylistContext() : null;
 
-    const sig = mode === 'track'
-      ? `track|${state.trackKey}|${state.track.isPlaying ? 1 : 0}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}|${state.discordShowTimestamps ? 1 : 0}|${state.discordShowLyricLine ? 1 : 0}|${lyricLine}|${playlist?.url || ''}|${playlist?.image || ''}`
+    const baseSig = mode === 'track'
+      ? `track|${state.trackKey}|${isPlaying ? 1 : 0}|${Math.round(Number(state.track?.duration) || 0)}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}|${state.discordShowTimestamps ? 1 : 0}|${state.discordShowLyricLine ? 1 : 0}|${playlist?.url || ''}|${playlist?.title || ''}|${playlist?.image || ''}`
       : `browsing|${pageActivity.details}|${pageActivity.state}|${pageActivity.url}|${pageActivity.image || ''}|${state.discordShowListenBtn ? 1 : 0}|${state.discordShowProjectBtn ? 1 : 0}`;
+    const sig = mode === 'track' ? `${baseSig}|${lyricKey}` : baseSig;
 
-    const timeDrift = mode === 'track' ? Math.abs(curSec - lastDiscordSentTime) : 0;
-    const elapsedSinceSend = nowMs - lastDiscordSentAt;
+    const elapsedSinceSend = lastDiscordSentAt > 0 ? Math.max(0, nowMs - lastDiscordSentAt) : Infinity;
+    const expectedCurSec = lastDiscordSentPlaying
+      ? lastDiscordSentTime + elapsedSinceSend / 1000
+      : lastDiscordSentTime;
+    const seekDrift = (
+      mode === 'track' &&
+      state.discordShowTimestamps &&
+      isPlaying &&
+      lastDiscordSentBaseSig === baseSig &&
+      lastDiscordSentAt > 0
+    )
+      ? Math.abs(curSec - expectedCurSec)
+      : 0;
 
-    if (!forceSend && state.discordConnected && sig === lastDiscordSentSig && timeDrift <= 3 && elapsedSinceSend < 25000) {
-      return;
+    const hasBaseChanged = baseSig !== lastDiscordSentBaseSig;
+    const hasLyricChanged = mode === 'track' && lyricKey !== lastDiscordSentLyricKey;
+    const hasSeeked = seekDrift > DISCORD_SEEK_DRIFT_THRESHOLD_SEC;
+
+    if (!forceSend && state.discordConnected && !hasBaseChanged && !hasSeeked) {
+
+      if (!hasLyricChanged) {
+        return;
+      }
+
+      if (elapsedSinceSend < DISCORD_LYRIC_MIN_INTERVAL_MS) {
+        return;
+      }
     }
-    if (!forceSend && state.discordConnected && sig !== lastDiscordSentSig && elapsedSinceSend < 850 && (lyricLine || mode === 'browsing')) {
+    if (!forceSend && state.discordConnected && mode === 'browsing' && hasBaseChanged && elapsedSinceSend < 850) {
       return;
     }
 
     lastDiscordSentSig = sig;
+    lastDiscordSentBaseSig = baseSig;
+    lastDiscordSentLyricKey = lyricKey;
     lastDiscordSentAt = nowMs;
     lastDiscordSentTime = curSec;
+    lastDiscordSentPlaying = mode === 'track' && isPlaying;
+
+    const trackPayload = mode === 'track'
+      ? { ...state.track, currentTime: curSec }
+      : state.track;
 
     try {
       chrome.runtime.sendMessage(
@@ -2025,10 +2137,11 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
           type: 'DISCORD_RPC_UPDATE',
           payload: {
             clientId: state.discordClientId,
+            force: Boolean(forceSend),
             mode,
             pageActivity,
             playlist,
-            track: state.track,
+            track: trackPayload,
             showListenBtn: state.discordShowListenBtn,
             showProjectBtn: state.discordShowProjectBtn,
             showTimestamps: state.discordShowTimestamps,
@@ -2055,7 +2168,7 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
   function disconnectDiscordRpc() {
     state.discordConnected = false;
     state.discordError = '';
-    lastDiscordSentSig = '';
+    resetDiscordSendCache();
     hideDiscordStatusToast();
     renderDiscordSettingsUI();
     if (chrome.runtime?.sendMessage) {
@@ -4258,6 +4371,10 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
   function smoothScrollLyricsToLine(lineEl, instant = false) {
     const container = els.lyricsScroll;
     if (!container || !lineEl) return;
+    if (isWordAnnotationOpen()) {
+      stopLyricsScrollRaf();
+      return;
+    }
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     const rawTarget = lineEl.offsetTop + lineEl.offsetHeight / 2 - container.clientHeight / 2;
     const targetTop = Math.max(0, Math.min(maxScroll, rawTarget));
@@ -4275,7 +4392,7 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
     const startTime = performance.now();
 
     const step = (now) => {
-      if (!state.isOpen || state.userScrolledRecently || !state.autoScroll) {
+      if (!state.isOpen || state.userScrolledRecently || !state.autoScroll || isWordAnnotationOpen()) {
         lyricsScrollRafId = null;
         return;
       }
@@ -4330,7 +4447,7 @@ function showLyricsToast(message, actionLabel = '', onAction = null) {
         }
       });
 
-      if (state.autoScroll && !state.userScrolledRecently && newIndex >= 0 && lineEls[newIndex]) {
+      if (state.autoScroll && !state.userScrolledRecently && !isWordAnnotationOpen() && newIndex >= 0 && lineEls[newIndex]) {
         smoothScrollLyricsToLine(lineEls[newIndex], forceScroll);
       }
     }
@@ -5787,6 +5904,190 @@ function getModalStyles() {
         display: inline;
         color: inherit;
         transition: color 130ms ease;
+      }
+
+      .sl-word-annot {
+        display: inline;
+        border-radius: 5px;
+        transition: background-color 120ms ease, text-decoration-color 120ms ease;
+      }
+
+      .lyrics-scroll ::selection,
+      .sl-word-popover ::selection {
+        background: color-mix(in srgb, var(--sl-lyric-active-color, var(--md-sys-color-primary, #d0bcff)) 38%, transparent);
+        color: var(--md-sys-color-on-surface, #ffffff);
+      }
+
+      .sl-word-annot:hover,
+      .sl-word-annot.is-annot-active {
+        background: color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent);
+        text-decoration: underline dotted color-mix(in srgb, var(--md-sys-color-primary) 75%, transparent) 1.5px;
+        text-underline-offset: 4px;
+      }
+
+      .sl-word-popover {
+        position: fixed;
+        z-index: 2147483647;
+        width: min(350px, calc(100vw - 24px));
+        max-height: min(270px, calc(100vh - 40px));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--md-sys-color-primary, #d0bcff) 45%, transparent) transparent;
+        padding: 12px 14px;
+        border-radius: 16px;
+        background: color-mix(in srgb, var(--md-sys-color-surface-container-high, #25232c) 96%, transparent);
+        border: 1px solid color-mix(in srgb, var(--md-sys-color-outline-variant, rgba(255,255,255,0.16)) 85%, var(--md-sys-color-primary, #d0bcff) 15%);
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        color: var(--md-sys-color-on-surface, #f3edf7);
+        font-size: 13px;
+        line-height: 1.45;
+        opacity: 0;
+        transform: translateY(4px) scale(0.98);
+        pointer-events: none;
+        transition: opacity 130ms ease, transform 130ms ease;
+        user-select: text;
+        -webkit-user-select: text;
+      }
+
+      .sl-word-popover::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .sl-word-popover::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      .sl-word-popover::-webkit-scrollbar-thumb {
+        background: color-mix(in srgb, var(--md-sys-color-primary, #d0bcff) 42%, transparent);
+        border-radius: 999px;
+      }
+
+      .sl-word-popover::-webkit-scrollbar-thumb:hover {
+        background: color-mix(in srgb, var(--md-sys-color-primary, #d0bcff) 70%, transparent);
+      }
+
+      .sl-word-popover.is-open {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+      }
+
+      .sl-wp-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+
+      .sl-wp-word-wrap {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .sl-wp-word {
+        font-size: 15.5px;
+        font-weight: 700;
+        color: var(--md-sys-color-on-surface, #fff);
+      }
+
+      .sl-wp-phonetic {
+        font-size: 12px;
+        color: var(--md-sys-color-on-surface-variant, #cac4d0);
+        opacity: 0.85;
+      }
+
+      .sl-wp-lemma-box {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 7px;
+        padding: 5px 9px;
+        border-radius: 10px;
+        background: color-mix(in srgb, var(--md-sys-color-primary) 13%, var(--md-sys-color-surface-container, #1c1b22));
+        font-size: 12px;
+      }
+
+      .sl-wp-lemma-label {
+        opacity: 0.78;
+      }
+
+      .sl-wp-lemma-val {
+        font-weight: 700;
+        color: var(--md-sys-color-primary, #d0bcff);
+      }
+
+      .sl-wp-pos {
+        font-size: 11px;
+        font-weight: 600;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: var(--md-sys-color-surface-container-highest, #36343b);
+        color: var(--md-sys-color-on-surface-variant, #cac4d0);
+      }
+
+      .sl-wp-grammar {
+        font-size: 11.5px;
+        opacity: 0.78;
+        margin-bottom: 6px;
+      }
+
+      .sl-wp-trans {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-primary, #d0bcff);
+        margin-bottom: 6px;
+      }
+
+      .sl-wp-senses {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .sl-wp-sense-pos {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        opacity: 0.72;
+        margin-bottom: 2px;
+      }
+
+      .sl-wp-sense-list {
+        margin: 0;
+        padding-left: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        font-size: 12.5px;
+      }
+
+      .sl-wp-foot {
+        margin-top: 8px;
+        padding-top: 6px;
+        border-top: 1px solid var(--md-sys-color-outline-variant, rgba(255,255,255,0.1));
+        font-size: 10.5px;
+        opacity: 0.6;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .sl-wp-loading {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12.5px;
+        opacity: 0.8;
+        padding: 4px 0;
       }
 
       .lyric-line.is-active .lyric-word {
@@ -9155,6 +9456,7 @@ function getModalStyles() {
                   <div class="search-toolbar-row">
                     <div class="search-source-row" id="search-source-row" role="group" aria-label="Источник поиска">
                       <button type="button" class="search-source-chip is-active" data-src="all" id="search-src-all">Все</button>
+                      <button type="button" class="search-source-chip" data-src="community" id="search-src-community">Community DB</button>
                       <button type="button" class="search-source-chip" data-src="lrclib" id="search-src-lrclib">LRCLIB</button>
                       <button type="button" class="search-source-chip" data-src="liriqo" id="search-src-liriqo">LiriQo (11)</button>
                     </div>
@@ -9485,6 +9787,15 @@ function getModalStyles() {
                       <button type="button" class="settings-seg-btn is-active" id="setting-trans-mode-under" data-mode="under">Под текстом</button>
                       <button type="button" class="settings-seg-btn" id="setting-trans-mode-full" data-mode="full">Полностью</button>
                     </div>
+                  </div>
+                </div>
+
+                <div class="settings-sub-block" style="padding: 6px 12px 10px;">
+                  <span class="settings-sub-label">Аннотации слов (начальная форма и значение)</span>
+                  <div class="settings-seg-row" role="group" aria-label="Аннотации слов">
+                    <button type="button" class="settings-seg-btn is-active" id="setting-annot-hover" data-annot="hover">Наведение</button>
+                    <button type="button" class="settings-seg-btn" id="setting-annot-alt" data-annot="alt" title="Показывать аннотацию только при наведении с зажатым Alt">С Alt</button>
+                    <button type="button" class="settings-seg-btn" id="setting-annot-off" data-annot="off">Выкл</button>
                   </div>
                 </div>
 
@@ -10382,6 +10693,7 @@ function getModalStyles() {
       actionClearLyrics: shadowRoot.getElementById('action-clear-lyrics'),
       searchBar: shadowRoot.getElementById('lyrics-search-bar'),
       searchSrcAll: shadowRoot.getElementById('search-src-all'),
+      searchSrcCommunity: shadowRoot.getElementById('search-src-community'),
       searchSrcLrclib: shadowRoot.getElementById('search-src-lrclib'),
       searchSrcLiriqo: shadowRoot.getElementById('search-src-liriqo'),
       searchInput: shadowRoot.getElementById('search-input'),
@@ -10653,6 +10965,9 @@ function getModalStyles() {
       settingTransLangEn: shadowRoot.getElementById('setting-trans-lang-en'),
       settingTransModeUnder: shadowRoot.getElementById('setting-trans-mode-under'),
       settingTransModeFull: shadowRoot.getElementById('setting-trans-mode-full'),
+      settingAnnotHover: shadowRoot.getElementById('setting-annot-hover'),
+      settingAnnotAlt: shadowRoot.getElementById('setting-annot-alt'),
+      settingAnnotOff: shadowRoot.getElementById('setting-annot-off'),
       settingDiscordEnableRow: shadowRoot.getElementById('setting-discord-enable-row'),
       settingDiscordEnableSwitch: shadowRoot.getElementById('setting-discord-enable-switch'),
       settingDiscordSuboptions: shadowRoot.getElementById('setting-discord-suboptions'),
@@ -10764,6 +11079,9 @@ function getModalStyles() {
       els.settingTransLangEn?.classList.toggle('is-active', state.translationLang === 'en');
       els.settingTransModeUnder?.classList.toggle('is-active', state.translationMode === 'under');
       els.settingTransModeFull?.classList.toggle('is-active', state.translationMode === 'full');
+      els.settingAnnotHover?.classList.toggle('is-active', state.wordAnnotMode === 'hover');
+      els.settingAnnotAlt?.classList.toggle('is-active', state.wordAnnotMode === 'alt');
+      els.settingAnnotOff?.classList.toggle('is-active', state.wordAnnotMode === 'off');
       els.settingDiscordEnableSwitch?.classList.toggle('is-on', Boolean(state.discordEnabled));
       els.settingDiscordSuboptions?.classList.toggle('is-open', Boolean(state.discordEnabled));
       els.settingDiscordListenSwitch?.classList.toggle('is-on', Boolean(state.discordShowListenBtn));
@@ -10788,6 +11106,7 @@ function getModalStyles() {
 
     const updateSearchSourceChipsUI = () => {
       els.searchSrcAll?.classList.toggle('is-active', state.searchSource === 'all');
+      els.searchSrcCommunity?.classList.toggle('is-active', state.searchSource === 'community');
       els.searchSrcLrclib?.classList.toggle('is-active', state.searchSource === 'lrclib');
       els.searchSrcLiriqo?.classList.toggle('is-active', state.searchSource === 'liriqo');
     };
@@ -11363,8 +11682,18 @@ function getModalStyles() {
       refreshDisplayedLyricsContent();
     };
 
+    const setWordAnnotMode = (mode) => {
+      const normalized = ['hover', 'alt', 'off'].includes(mode) ? mode : 'hover';
+      if (state.wordAnnotMode === normalized) return;
+      state.wordAnnotMode = normalized;
+      chrome.storage?.local?.set({ scLyricsWordAnnotMode: normalized });
+      updateSettingsSwitchesUI();
+      hideWordAnnotationPopover();
+      refreshDisplayedLyricsContent();
+    };
+
     const setSearchSource = (src) => {
-      if (!['all', 'lrclib', 'liriqo'].includes(src)) return;
+      if (!['all', 'community', 'lrclib', 'liriqo'].includes(src)) return;
       state.searchSource = src;
       chrome.storage?.local?.set({ scLyricsSearchSource: src });
       updateSearchSourceChipsUI();
@@ -11431,6 +11760,7 @@ function getModalStyles() {
         'scLyricsTranslateEnabled',
         'scLyricsTranslateLang',
         'scLyricsTranslateMode',
+        'scLyricsWordAnnotMode',
         'scLyricsTranslateActive',
         'scLyricsRomanizeEnabled',
         'scLyricsKaraokeEnabled',
@@ -11540,7 +11870,7 @@ function getModalStyles() {
             }
           }, 250);
         }
-        if (['all', 'lrclib', 'liriqo'].includes(res?.scLyricsSearchSource)) {
+        if (['all', 'community', 'lrclib', 'liriqo'].includes(res?.scLyricsSearchSource)) {
           state.searchSource = res.scLyricsSearchSource;
         }
         if (typeof res?.scLyricsTranslateEnabled === 'boolean') {
@@ -11551,6 +11881,9 @@ function getModalStyles() {
         }
         if (res?.scLyricsTranslateMode === 'full' || res?.scLyricsTranslateMode === 'under') {
           state.translationMode = res.scLyricsTranslateMode;
+        }
+        if (['hover', 'alt', 'off'].includes(res?.scLyricsWordAnnotMode)) {
+          state.wordAnnotMode = res.scLyricsWordAnnotMode;
         }
         if (typeof res?.scLyricsTranslateActive === 'boolean') {
           state.translationActive = state.translationEnabled && res.scLyricsTranslateActive;
@@ -12838,6 +13171,9 @@ function getModalStyles() {
     els.settingTransLangEn.addEventListener('click', () => setTranslationLang('en'));
     els.settingTransModeUnder.addEventListener('click', () => setTranslationMode('under'));
     els.settingTransModeFull.addEventListener('click', () => setTranslationMode('full'));
+    els.settingAnnotHover?.addEventListener('click', () => setWordAnnotMode('hover'));
+    els.settingAnnotAlt?.addEventListener('click', () => setWordAnnotMode('alt'));
+    els.settingAnnotOff?.addEventListener('click', () => setWordAnnotMode('off'));
     els.settingDevDiagRow.addEventListener('click', toggleDevDiagnostics);
     els.settingDiscordEnableRow.addEventListener('click', toggleDiscordEnabled);
     const setCoverMode = (enabled) => {
@@ -12953,6 +13289,7 @@ function getModalStyles() {
     });
 
     els.searchSrcAll.addEventListener('click', () => setSearchSource('all'));
+    els.searchSrcCommunity?.addEventListener('click', () => setSearchSource('community'));
     els.searchSrcLrclib.addEventListener('click', () => setSearchSource('lrclib'));
     els.searchSrcLiriqo.addEventListener('click', () => setSearchSource('liriqo'));
 
@@ -13385,9 +13722,11 @@ function getModalStyles() {
     let scrollMouseDown = { x: 0, y: 0 };
     els.lyricsScroll.addEventListener('mousedown', (e) => {
       scrollMouseDown = { x: e.clientX, y: e.clientY };
+      hideWordAnnotationPopover();
     });
 
     els.lyricsScroll.addEventListener('wheel', () => {
+      hideWordAnnotationPopover();
       stopLyricsScrollRaf();
       if (!state.autoScroll) return;
       state.userScrolledRecently = true;
@@ -13396,6 +13735,8 @@ function getModalStyles() {
         state.userScrolledRecently = false;
       }, 4500);
     }, { passive: true });
+
+    bindWordAnnotationEvents();
 
     els.altLyricsBtn.addEventListener('click', requestAlternativeLyrics);
     els.altCloseBtn.addEventListener('click', () => {
@@ -13581,6 +13922,7 @@ function getModalStyles() {
     const seq = ++searchSeq;
     const requestTrackKey = state.trackKey;
     const srcMode = state.searchSource || 'all';
+    const wantCommunity = srcMode === 'all' || srcMode === 'community';
     const wantLrclib = srcMode === 'all' || srcMode === 'lrclib';
     const wantLiriqo = srcMode === 'liriqo' || (srcMode === 'all' && allowLiriQo);
 
@@ -13590,27 +13932,38 @@ function getModalStyles() {
       duration: state.track.duration
     };
 
+    const searchLabel =
+      srcMode === 'community'
+        ? 'SoundLyrics Community DB'
+        : srcMode === 'liriqo'
+          ? 'LiriQo (11 провайдеров)'
+          : wantLiriqo
+            ? 'Community DB, LRCLIB и LiriQo'
+            : wantCommunity
+              ? 'Community DB и LRCLIB'
+              : 'LRCLIB';
+
     els.searchResults.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:6px;padding:6px 4px;">
         <div class="md3-linear-loader is-compact">
           <div class="md3-linear-bar is-primary"></div>
           <div class="md3-linear-bar is-secondary"></div>
         </div>
-        <span style="font-size:12px;opacity:.75;">Поиск в ${
-          srcMode === 'liriqo' ? 'LiriQo (11 провайдеров)' : wantLiriqo ? 'LRCLIB и LiriQo' : 'LRCLIB'
-        }...</span>
+        <span style="font-size:12px;opacity:.75;">Поиск в ${searchLabel}...</span>
       </div>
     `;
 
+    let communityDone = !wantCommunity;
     let lrclibDone = !wantLrclib;
     let liriqoDone = !wantLiriqo;
+    let communityResults = [];
     let lrclibResults = [];
     let liriqoResults = [];
     const errorNotes = [];
 
     const flushMerged = () => {
       if (seq !== searchSeq || state.trackKey !== requestTrackKey) return;
-      const combined = [...lrclibResults, ...liriqoResults];
+      const combined = [...communityResults, ...lrclibResults, ...liriqoResults];
       const unique =
         LyricsSearch && typeof LyricsSearch.deduplicateCandidates === 'function'
           ? LyricsSearch.deduplicateCandidates(combined)
@@ -13618,9 +13971,23 @@ function getModalStyles() {
       const usable = unique.filter((r) => r.syncedLyrics || r.plainLyrics || r.instrumental);
       renderManualSearchResults(usable.slice(0, 25), {
         liriqoPending: wantLiriqo && !liriqoDone,
-        errorNotes: lrclibDone && liriqoDone ? errorNotes : []
+        errorNotes: communityDone && lrclibDone && liriqoDone ? errorNotes : []
       });
     };
+
+    if (wantCommunity) {
+      chrome.runtime.sendMessage(
+        { type: 'COMMUNITY_SEARCH', query, context: ctx },
+        (res) => {
+          if (seq !== searchSeq || state.trackKey !== requestTrackKey) return;
+          communityDone = true;
+          if (!chrome.runtime.lastError && res?.ok && Array.isArray(res.results)) {
+            communityResults = res.results;
+          }
+          flushMerged();
+        }
+      );
+    }
 
     if (wantLrclib) {
       chrome.runtime.sendMessage(
@@ -13757,31 +14124,501 @@ function updateAutoCorrectUI() {
     }
   }
 
+  const wordSegmenterCache = new Map();
+  let wordPopoverEl = null;
+  let wordAnnotHoverTimer = null;
+  let wordAnnotCloseTimer = null;
+  let wordAnnotActiveEl = null;
+  let wordAnnotAnchorRect = null;
+  let wordAnnotPinnedBySelection = false;
+  let wordAnnotReqSeq = 0;
+
+  function isWordAnnotationOpen() {
+    return Boolean(wordPopoverEl && wordPopoverEl.classList.contains('is-open'));
+  }
+
+  function getWordSegmenter(lang) {
+    if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') return null;
+    const key = lang || 'und';
+    if (!wordSegmenterCache.has(key)) {
+      try {
+        wordSegmenterCache.set(key, new Intl.Segmenter(key, { granularity: 'word' }));
+      } catch {
+        wordSegmenterCache.set(key, null);
+      }
+    }
+    return wordSegmenterCache.get(key);
+  }
+
+  function detectLineSegmenterLang(text) {
+    const s = String(text || '');
+    if (/[\u3040-\u30FF]/.test(s)) return 'ja';
+    if (/[\u4E00-\u9FFF]/.test(s)) return 'zh';
+    if (/[\uAC00-\uD7AF]/.test(s)) return 'ko';
+    if (/[\u0400-\u04FF]/.test(s)) return 'ru';
+    return 'en';
+  }
+
+  function isAnnotatableToken(seg) {
+    const s = String(seg || '').trim();
+    if (!s) return false;
+    if (/[\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(s)) return s.length >= 1;
+    if (!/\p{L}/u.test(s)) return false;
+    return s.length >= 2;
+  }
+
+  function wrapAnnotatableWordsHtml(rawText) {
+    const text = String(rawText || '');
+    if (!text) return '';
+    if (state.wordAnnotMode === 'off') return escapeHtml(text);
+
+    const segLang = detectLineSegmenterLang(text);
+    const segmenter = getWordSegmenter(segLang);
+    if (segmenter) {
+      let out = '';
+      for (const part of segmenter.segment(text)) {
+        const seg = part.segment;
+        if (part.isWordLike && isAnnotatableToken(seg)) {
+          out += `<span class="sl-word-annot" data-word="${escapeHtml(seg)}">${escapeHtml(seg)}</span>`;
+        } else {
+          out += escapeHtml(seg);
+        }
+      }
+      return out;
+    }
+
+    const rx = /[\p{L}\p{M}]+(?:['’\-][\p{L}\p{M}]+)*/gu;
+    let out = '';
+    let lastIdx = 0;
+    let m;
+    while ((m = rx.exec(text)) !== null) {
+      if (m.index > lastIdx) out += escapeHtml(text.slice(lastIdx, m.index));
+      const token = m[0];
+      if (isAnnotatableToken(token)) {
+        out += `<span class="sl-word-annot" data-word="${escapeHtml(token)}">${escapeHtml(token)}</span>`;
+      } else {
+        out += escapeHtml(token);
+      }
+      lastIdx = m.index + token.length;
+    }
+    if (lastIdx < text.length) out += escapeHtml(text.slice(lastIdx));
+    return out;
+  }
+
+  function ensureWordPopover() {
+    if (wordPopoverEl && wordPopoverEl.isConnected) return wordPopoverEl;
+    const parent = els.scrim || els.dialog || shadowRoot;
+    if (!parent) return null;
+    const el = document.createElement('div');
+    el.id = 'sl-word-popover';
+    el.className = 'sl-word-popover';
+    el.setAttribute('role', 'tooltip');
+    el.addEventListener('mouseenter', () => {
+      clearTimeout(wordAnnotCloseTimer);
+    });
+    el.addEventListener('mouseleave', () => {
+      if (!wordAnnotPinnedBySelection) {
+        scheduleHideWordPopover();
+      }
+    });
+    el.addEventListener('wheel', (e) => {
+      e.stopPropagation();
+    }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      e.stopPropagation();
+    }, { passive: true });
+    el.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+    });
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+    parent.appendChild(el);
+    wordPopoverEl = el;
+    return el;
+  }
+
+  function hideWordAnnotationPopover() {
+    const wasOpen = isWordAnnotationOpen();
+    clearTimeout(wordAnnotHoverTimer);
+    clearTimeout(wordAnnotCloseTimer);
+    wordAnnotReqSeq++;
+    wordAnnotPinnedBySelection = false;
+    wordAnnotAnchorRect = null;
+    if (wordAnnotActiveEl) {
+      wordAnnotActiveEl.classList.remove('is-annot-active');
+      wordAnnotActiveEl = null;
+    }
+    if (wordPopoverEl) {
+      wordPopoverEl.classList.remove('is-open');
+    }
+    if (wasOpen && state.isOpen && state.autoScroll && !state.userScrolledRecently && state.lyrics.mode === 'synced') {
+      const activeEl = shadowRoot?.querySelector('.lyric-line.is-active');
+      if (activeEl) smoothScrollLyricsToLine(activeEl, false);
+    }
+  }
+
+  function scheduleHideWordPopover() {
+    if (wordAnnotPinnedBySelection) return;
+    clearTimeout(wordAnnotHoverTimer);
+    clearTimeout(wordAnnotCloseTimer);
+    wordAnnotCloseTimer = setTimeout(() => {
+      hideWordAnnotationPopover();
+    }, 180);
+  }
+
+  function positionWordPopoverAtRect(rect) {
+    if (!wordPopoverEl || !rect) return;
+    const vw = window.innerWidth || 1280;
+    const vh = window.innerHeight || 720;
+    const popW = Math.min(350, vw - 24);
+    const popH = wordPopoverEl.offsetHeight || 160;
+    const gap = 10;
+
+    let left = rect.left + rect.width / 2 - popW / 2;
+    left = Math.max(12, Math.min(vw - popW - 12, left));
+
+    let top = rect.top - popH - gap;
+    if (top < 12) {
+      top = rect.bottom + gap;
+    }
+    if (top + popH > vh - 12) {
+      top = Math.max(12, vh - popH - 12);
+    }
+
+    wordPopoverEl.style.left = `${Math.round(left)}px`;
+    wordPopoverEl.style.top = `${Math.round(top)}px`;
+  }
+
+  function positionWordPopover(anchorEl) {
+    if (anchorEl && anchorEl.isConnected) {
+      positionWordPopoverAtRect(anchorEl.getBoundingClientRect());
+    } else if (wordAnnotAnchorRect) {
+      positionWordPopoverAtRect(wordAnnotAnchorRect);
+    }
+  }
+
+  function renderWordPopoverData(data) {
+    const pop = ensureWordPopover();
+    if (!pop) return;
+
+    if (!data || !data.ok) {
+      pop.innerHTML = `
+        <div class="sl-wp-head">
+          <div class="sl-wp-word-wrap">
+            <span class="sl-wp-word">${escapeHtml(data?.word || 'Слово')}</span>
+          </div>
+        </div>
+        <div style="font-size:12px;opacity:0.75;">${escapeHtml(data?.error || 'Словарная статья не найдена')}</div>
+      `;
+      return;
+    }
+
+    const headHtml = `
+      <div class="sl-wp-head">
+        <div class="sl-wp-word-wrap">
+          <span class="sl-wp-word">${escapeHtml(data.word)}</span>
+          ${data.isPhrase && data.partOfSpeech ? `<span class="sl-wp-pos">${escapeHtml(data.partOfSpeech)}</span>` : ''}
+          ${data.phonetic ? `<span class="sl-wp-phonetic">${escapeHtml(data.phonetic)}</span>` : ''}
+        </div>
+      </div>
+    `;
+
+    const showLemmaBox = Boolean(!data.isPhrase && data.lemmaDisplay);
+    const lemmaLabel = data.isInflected ? 'Начальная форма:' : 'Словарная форма:';
+    const lemmaHtml = showLemmaBox
+      ? `
+        <div class="sl-wp-lemma-box">
+          <span class="sl-wp-lemma-label">${lemmaLabel}</span>
+          <span class="sl-wp-lemma-val">${escapeHtml(data.lemmaDisplay)}</span>
+          ${data.partOfSpeech ? `<span class="sl-wp-pos">${escapeHtml(data.partOfSpeech)}</span>` : ''}
+        </div>
+      `
+      : '';
+
+    const grammarHtml = data.grammarNote
+      ? `<div class="sl-wp-grammar">${escapeHtml(data.grammarNote)}</div>`
+      : '';
+
+    const transHtml = data.translation
+      ? `<div class="sl-wp-trans">${escapeHtml(data.translation)}</div>`
+      : '';
+
+    const hideSingleRedundantPos =
+      Array.isArray(data.senses) &&
+      data.senses.length === 1 &&
+      (data.senses[0].pos === data.partOfSpeech || data.senses[0].pos === data.lemmaDisplay);
+
+    const sensesHtml =
+      Array.isArray(data.senses) && data.senses.length > 0
+        ? `
+          <div class="sl-wp-senses">
+            ${data.senses
+              .map(
+                (s) => `
+                  <div>
+                    ${hideSingleRedundantPos ? '' : `<div class="sl-wp-sense-pos">${escapeHtml(s.pos || 'Значение')}</div>`}
+                    <ul class="sl-wp-sense-list">
+                      ${(s.meanings || []).map((m) => `<li>${escapeHtml(m)}</li>`).join('')}
+                    </ul>
+                  </div>
+                `
+              )
+              .join('')}
+          </div>
+        `
+        : '';
+
+    const footHtml = `
+      <div class="sl-wp-foot">
+        <span>${escapeHtml(data.source || 'Словарь')}</span>
+        <span>${escapeHtml((data.lang || '').toUpperCase())}</span>
+      </div>
+    `;
+
+    pop.innerHTML = headHtml + lemmaHtml + grammarHtml + transHtml + sensesHtml + footHtml;
+    pop.scrollTop = 0;
+  }
+
+  function triggerWordOrPhraseAnnotation({ word = '', anchorEl = null, anchorRect = null, pinned = false } = {}) {
+    if (state.wordAnnotMode === 'off') return;
+    const cleanText = String(word || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (!cleanText) return;
+
+    const pop = ensureWordPopover();
+    if (!pop) return;
+
+    stopLyricsScrollRaf();
+    wordAnnotPinnedBySelection = Boolean(pinned);
+    wordAnnotAnchorRect = anchorRect || null;
+
+    if (wordAnnotActiveEl && wordAnnotActiveEl !== anchorEl) {
+      wordAnnotActiveEl.classList.remove('is-annot-active');
+    }
+    wordAnnotActiveEl = anchorEl && anchorEl.isConnected ? anchorEl : null;
+    if (wordAnnotActiveEl) {
+      wordAnnotActiveEl.classList.add('is-annot-active');
+    }
+
+    const seq = ++wordAnnotReqSeq;
+    const isPhrase = /\s/.test(cleanText);
+    pop.innerHTML = `
+      <div class="sl-wp-head">
+        <span class="sl-wp-word">${escapeHtml(cleanText)}</span>
+      </div>
+      <div class="sl-wp-loading">${isPhrase ? 'Переводим и проверяем фразу...' : 'Ищем начальную форму и значение...'}</div>
+    `;
+    pop.scrollTop = 0;
+    pop.classList.add('is-open');
+    positionWordPopover(wordAnnotActiveEl);
+
+    const trackLangHint = state.lyrics.translation?.detectedSourceLang || '';
+    chrome.runtime.sendMessage(
+      {
+        type: 'WORD_ANNOTATE_LOOKUP',
+        payload: {
+          word: cleanText,
+          trackLangHint,
+          uiLang: state.translationLang === 'en' ? 'en' : 'ru'
+        }
+      },
+      (res) => {
+        if (seq !== wordAnnotReqSeq || !wordPopoverEl || !wordPopoverEl.classList.contains('is-open')) return;
+        if (chrome.runtime.lastError) {
+          renderWordPopoverData({ ok: false, word: cleanText, isPhrase, error: 'Не удалось связаться со словарём' });
+        } else {
+          renderWordPopoverData(res || { ok: false, word: cleanText, isPhrase, error: 'Не найдено' });
+        }
+        positionWordPopover(wordAnnotActiveEl);
+      }
+    );
+  }
+
+  function triggerWordAnnotation(anchorEl) {
+    if (!anchorEl || !anchorEl.isConnected) return;
+    const rawWord = anchorEl.dataset.word || anchorEl.textContent || '';
+    triggerWordOrPhraseAnnotation({ word: rawWord, anchorEl, pinned: false });
+  }
+
+  function getActiveLyricsSelectionInfo() {
+    if (!els.lyricsScroll) return null;
+    const sel =
+      (typeof shadowRoot?.getSelection === 'function' ? shadowRoot.getSelection() : null) ||
+      window.getSelection?.();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return null;
+    const raw = String(sel.toString() || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (raw.length < 2 || raw.length > 160) return null;
+    if (!/\p{L}/u.test(raw)) return null;
+
+    const range = sel.getRangeAt(0);
+    const anchorNode = sel.anchorNode;
+    const focusNode = sel.focusNode;
+    const insideLyrics =
+      (anchorNode && els.lyricsScroll.contains(anchorNode)) ||
+      (focusNode && els.lyricsScroll.contains(focusNode));
+    if (!insideLyrics) return null;
+
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) return null;
+    return { text: raw, rect };
+  }
+
+  let wordAnnotLastHoveredEl = null;
+
+  function isAltPressedEvent(e) {
+    if (!e) return false;
+    return Boolean(
+      e.altKey ||
+      e.key === 'Alt' ||
+      e.key === 'AltGraph' ||
+      e.code === 'AltLeft' ||
+      e.code === 'AltRight' ||
+      e.getModifierState?.('Alt') ||
+      e.getModifierState?.('AltGraph')
+    );
+  }
+
+  function bindWordAnnotationEvents() {
+    if (!els.lyricsScroll || els.lyricsScroll.dataset.wordAnnotBound === '1') return;
+    els.lyricsScroll.dataset.wordAnnotBound = '1';
+
+    const scheduleForWord = (target, delayMs) => {
+      if (!target || !els.lyricsScroll.contains(target)) return;
+      if (target === wordAnnotActiveEl && wordPopoverEl?.classList.contains('is-open')) {
+        clearTimeout(wordAnnotCloseTimer);
+        return;
+      }
+      clearTimeout(wordAnnotCloseTimer);
+      clearTimeout(wordAnnotHoverTimer);
+      if (delayMs <= 0) {
+        triggerWordAnnotation(target);
+      } else {
+        wordAnnotHoverTimer = setTimeout(() => {
+          triggerWordAnnotation(target);
+        }, delayMs);
+      }
+    };
+
+    els.lyricsScroll.addEventListener('mouseover', (e) => {
+      if ((e.buttons & 1) !== 0 || wordAnnotPinnedBySelection) return;
+      const target = e.target?.closest?.('.sl-word-annot');
+      if (target && els.lyricsScroll.contains(target)) {
+        wordAnnotLastHoveredEl = target;
+      }
+      if (state.wordAnnotMode === 'off') return;
+      if (!target || !els.lyricsScroll.contains(target)) return;
+      if (state.wordAnnotMode === 'alt') {
+        if (isAltPressedEvent(e)) {
+          scheduleForWord(target, 100);
+        }
+        return;
+      }
+      scheduleForWord(target, 300);
+    });
+
+    els.lyricsScroll.addEventListener('mousemove', (e) => {
+      if ((e.buttons & 1) !== 0 || wordAnnotPinnedBySelection) return;
+      if (state.wordAnnotMode !== 'alt' || !isAltPressedEvent(e)) return;
+      const target = e.target?.closest?.('.sl-word-annot');
+      if (!target || !els.lyricsScroll.contains(target)) return;
+      wordAnnotLastHoveredEl = target;
+      if (target !== wordAnnotActiveEl || !isWordAnnotationOpen()) {
+        scheduleForWord(target, 80);
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (!state.isOpen || state.wordAnnotMode === 'off') return;
+      if (wordPopoverEl && wordPopoverEl.contains(e.target)) return;
+      setTimeout(() => {
+        const selInfo = getActiveLyricsSelectionInfo();
+        if (!selInfo) return;
+        clearTimeout(wordAnnotHoverTimer);
+        clearTimeout(wordAnnotCloseTimer);
+        triggerWordOrPhraseAnnotation({
+          word: selInfo.text,
+          anchorEl: null,
+          anchorRect: selInfo.rect,
+          pinned: true
+        });
+      }, 15);
+    });
+
+    els.scrim?.addEventListener('mousedown', (e) => {
+      if (wordPopoverEl && wordPopoverEl.contains(e.target)) return;
+      if (wordAnnotPinnedBySelection) {
+        hideWordAnnotationPopover();
+      }
+    });
+
+    els.lyricsScroll.addEventListener('mouseout', (e) => {
+      const fromWord = e.target?.closest?.('.sl-word-annot');
+      if (!fromWord) return;
+      const toEl = e.relatedTarget;
+      if (toEl && (fromWord.contains(toEl) || (wordPopoverEl && wordPopoverEl.contains(toEl)))) {
+        return;
+      }
+      if (wordAnnotLastHoveredEl === fromWord) {
+        wordAnnotLastHoveredEl = null;
+      }
+      scheduleHideWordPopover();
+    });
+
+    els.lyricsScroll.addEventListener('scroll', () => {
+      if (wordPopoverEl?.classList.contains('is-open') && wordAnnotActiveEl?.isConnected) {
+        positionWordPopover(wordAnnotActiveEl);
+      }
+    }, { passive: true });
+
+    window.addEventListener('keydown', (e) => {
+      if (!state.isOpen || state.wordAnnotMode !== 'alt') return;
+      if (!isAltPressedEvent(e)) return;
+      if (wordAnnotLastHoveredEl && wordAnnotLastHoveredEl.isConnected) {
+        scheduleForWord(wordAnnotLastHoveredEl, 0);
+      }
+    }, true);
+  }
+
   function buildOriginalWordSpansHtml(line) {
     if (!line) return '';
     if (state.karaokeEnabled && Array.isArray(line.words) && line.words.length > 0) {
       return line.words
         .map((w, wi) => {
           const sp = w.spaceAfter ? ' ' : '';
-          return `<span class="lyric-word" data-wi="${wi}">${escapeHtml(w.text)}</span>${sp}`;
+          const txt = String(w.text || '');
+          if (state.wordAnnotMode !== 'off') {
+            if (!/\s/.test(txt.trim()) && isAnnotatableToken(txt.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))) {
+              const cleanW = txt.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+              return `<span class="lyric-word sl-word-annot" data-wi="${wi}" data-word="${escapeHtml(cleanW)}">${escapeHtml(txt)}</span>${sp}`;
+            }
+            return `<span class="lyric-word" data-wi="${wi}">${wrapAnnotatableWordsHtml(txt)}</span>${sp}`;
+          }
+          return `<span class="lyric-word" data-wi="${wi}">${escapeHtml(txt)}</span>${sp}`;
         })
         .join('');
     }
-    return escapeHtml(line.text || '');
+    return state.wordAnnotMode !== 'off'
+      ? wrapAnnotatableWordsHtml(line.text || '')
+      : escapeHtml(line.text || '');
   }
 
   function setSyncedLineTextDOM(div, line, translatedText, showTrans, transMode, romanText, showRoman) {
     if (!line || !line.text) return;
     const hasWords = Boolean(state.karaokeEnabled && Array.isArray(line.words) && line.words.length > 0);
     const useFullTrans = Boolean(showTrans && translatedText && transMode === 'full');
+    const wantAnnot = state.wordAnnotMode !== 'off';
 
     if (useFullTrans) {
-      div.textContent = translatedText;
+      if (wantAnnot) {
+        div.innerHTML = `<span class="lyric-orig">${wrapAnnotatableWordsHtml(translatedText)}</span>`;
+      } else {
+        div.textContent = translatedText;
+      }
       return;
     }
 
     const needSublines = Boolean((showRoman && romanText) || (showTrans && translatedText));
-    if (!needSublines && !hasWords) {
+    if (!needSublines && !hasWords && !wantAnnot) {
       div.textContent = line.text;
       return;
     }
@@ -13818,7 +14655,7 @@ function updateAutoCorrectUI() {
     );
     const romanLines = showRoman ? state.lyrics.romanization.romanizedLines : [];
     const hasWords = Boolean(state.karaokeEnabled && lines.some((l) => Array.isArray(l?.words) && l.words.length > 0));
-    const transSig = `${state.trackKey}|${state.lyrics.meta?.id || ''}|${hasWords}|${showTrans}|${state.translationMode}|${state.translationLang}|${transLines.length}|${showRoman}|${romanLines.length}`;
+    const transSig = `${state.trackKey}|${state.lyrics.meta?.id || ''}|${hasWords}|${showTrans}|${state.translationMode}|${state.translationLang}|${transLines.length}|${showRoman}|${romanLines.length}|${state.wordAnnotMode}`;
 
     if (existing.length === lines.length && existing.length > 0) {
       if (els.lyricsScroll.dataset.transSig !== transSig) {
@@ -13902,14 +14739,20 @@ function updateAutoCorrectUI() {
     );
 
     if (!showTrans && !showRoman) {
-      els.lyricsScroll.innerHTML = `<div class="lyrics-plain">${escapeHtml(plainText)}</div>`;
+      const inner = state.wordAnnotMode !== 'off'
+        ? plainText.split(/\r?\n/).map((l) => wrapAnnotatableWordsHtml(l)).join('\n')
+        : escapeHtml(plainText);
+      els.lyricsScroll.innerHTML = `<div class="lyrics-plain">${inner}</div>`;
       return;
     }
 
     const tr = state.lyrics.translation;
     if (showTrans && state.translationMode === 'full') {
       const fullText = tr.translatedPlainText || (tr.translatedLines || []).join('\n') || plainText;
-      els.lyricsScroll.innerHTML = `<div class="lyrics-plain">${escapeHtml(fullText)}</div>`;
+      const inner = state.wordAnnotMode !== 'off'
+        ? fullText.split(/\r?\n/).map((l) => wrapAnnotatableWordsHtml(l)).join('\n')
+        : escapeHtml(fullText);
+      els.lyricsScroll.innerHTML = `<div class="lyrics-plain">${inner}</div>`;
       return;
     }
 
@@ -13932,7 +14775,11 @@ function updateAutoCorrectUI() {
       pair.className = 'lyrics-plain-pair';
       const origEl = document.createElement('div');
       origEl.className = 'lyrics-plain-orig';
-      origEl.textContent = orig;
+      if (state.wordAnnotMode !== 'off') {
+        origEl.innerHTML = wrapAnnotatableWordsHtml(orig);
+      } else {
+        origEl.textContent = orig;
+      }
       pair.appendChild(origEl);
 
       const roman = (romanLines[i] || '').trim();
@@ -16055,6 +16902,7 @@ function openModal() {
 
   function closeModal() {
     if (!els.scrim) return;
+    hideWordAnnotationPopover();
     if (els._closeSettingsMenu) els._closeSettingsMenu();
     if (els._closeActionsMenu) els._closeActionsMenu();
     stopKaraokeRaf();
@@ -16137,11 +16985,35 @@ function syncPlayerState() {
     if (state.isOpen || pipOpen) {
       const bridged = callBridge('GET_QUEUE');
       if (bridged && bridged.ok) {
-        if (bridged.activeMeta && Number.isFinite(bridged.activeMeta.currentTimeSec)) {
-          next.currentTime = bridged.activeMeta.currentTimeSec;
-        }
-        if (bridged.activeMeta && Number.isFinite(bridged.activeMeta.durationSec) && bridged.activeMeta.durationSec > 5) {
-          next.duration = bridged.activeMeta.durationSec;
+        const bm = bridged.activeMeta;
+        const cleanPath = (u) => {
+          try {
+            return u ? new URL(u).pathname.replace(/^\/+|\/+$/g, '').toLowerCase() : '';
+          } catch {
+            return '';
+          }
+        };
+        const domPath = cleanPath(next.trackUrl);
+        const bridgePath = cleanPath(bm?.permalinkUrl);
+        const bridgeMatchesDom = Boolean(
+          bm && (
+            (domPath && bridgePath && domPath === bridgePath) ||
+            (!domPath && bridgePath) ||
+            (!bridgePath && bm.title && next.title && bm.title.trim().toLowerCase() === next.title.trim().toLowerCase()) ||
+            (!next.title && bm.title)
+          )
+        );
+        if (bridgeMatchesDom) {
+          if (bm.id) next.scTrackId = String(bm.id);
+          if (bm.permalinkUrl && !next.trackUrl) next.trackUrl = bm.permalinkUrl;
+          if (bm.publisherArtist) next.publisherArtist = bm.publisherArtist;
+          if (bm.username) next.uploader = bm.username;
+          if (Number.isFinite(bm.currentTimeSec)) {
+            next.currentTime = bm.currentTimeSec;
+          }
+          if (Number.isFinite(bm.durationSec) && bm.durationSec > 5) {
+            next.duration = bm.durationSec;
+          }
         }
         if (
           bridged.volumeMeta &&
@@ -16175,7 +17047,8 @@ function syncPlayerState() {
       }
     }
 
-    const nextKey = `${next.artist}::${next.title}`;
+    const cleanNextUrl = next.trackUrl ? next.trackUrl.split('?')[0].split('#')[0] : '';
+    const nextKey = cleanNextUrl ? `${cleanNextUrl}::${next.artist}::${next.title}` : `${next.artist}::${next.title}`;
     const trackChanged = nextKey !== state.trackKey && Boolean(next.title);
 
     const prevInterp = !trackChanged && lastAccurateClockVal >= 0 ? getInterpolatedCurrentTime() : -1;
@@ -16197,6 +17070,7 @@ function syncPlayerState() {
     }
 
     if (trackChanged) {
+      hideWordAnnotationPopover();
       state.trackKey = nextKey;
       state.lastSearchQuery = '';
       state.lastSearchTrackKey = '';

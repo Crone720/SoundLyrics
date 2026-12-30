@@ -17,6 +17,47 @@
   let isInPause = false;
   let searchResults = [];
   let searching = false;
+  let publishOpen = false;
+  let publishBusy = false;
+  let communityWorkerUrl = '';
+  let communityAuthorNick = '';
+  let turnstileEnabled = false;
+  let turnstileToken = '';
+  let turnstileExpectedOrigin = '';
+  let loadedTrackKey = '';
+  let sessionTrack = null;
+
+  function getTrackIdentityKey(ctx) {
+    const t = ctx?.state?.track || {};
+    const cleanUrl = String(t.trackUrl || '').split('?')[0].split('#')[0].trim().toLowerCase();
+    if (cleanUrl) return `url:${cleanUrl}`;
+    if (t.scTrackId) return `sc:${String(t.scTrackId).trim()}`;
+    if (ctx?.state?.trackKey) return `key:${String(ctx.state.trackKey)}`;
+    return `meta:${String(t.artist || '').trim()}::${String(t.title || '').trim()}`;
+  }
+
+  function snapshotTrack(ctx) {
+    const t = ctx?.state?.track || {};
+    const cleanUrl = String(t.trackUrl || '').split('?')[0].split('#')[0].trim();
+    return {
+      trackKey: getTrackIdentityKey(ctx),
+      storageTrackId: cleanUrl || String(ctx?.state?.trackKey || ''),
+      scTrackId: String(t.scTrackId || '').trim(),
+      trackUrl: String(t.trackUrl || '').trim(),
+      title: String(t.title || '').trim(),
+      artist: String(t.artist || '').trim(),
+      publisherArtist: String(t.publisherArtist || '').trim(),
+      uploader: String(t.uploader || '').trim(),
+      duration: Number(t.duration) || 0,
+      artwork: String(t.artwork || '').trim()
+    };
+  }
+
+  function hasTrackChangedMidSession() {
+    if (!loadedTrackKey || !hostCtx) return false;
+    const curKey = getTrackIdentityKey(hostCtx);
+    return Boolean(curKey && curKey !== loadedTrackKey);
+  }
 
   function formatLrcTimestamp(sec) {
     if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '';
@@ -69,7 +110,7 @@
     const lines = String(rawText || '').split(/\r?\n/);
     const out = [];
     const tsRe = /\[(\d{1,3}:\d{2}(?:\.\d{1,3})?)\]/;
-    const metaRe = /^\[(ar|ti|al|by|offset|length|re|ve):/i;
+    const metaRe = /^\[[a-zA-Z_][a-zA-Z0-9_-]*:/;
 
     for (const raw of lines) {
       const trimmed = raw.trim();
@@ -97,22 +138,38 @@
     return out;
   }
 
-  function buildLrcString() {
+  function buildLrcString(opts = {}) {
     const timed = entries
       .filter((e) => e.time !== null && Number.isFinite(e.time) && e.time >= 0)
       .slice()
       .sort((a, b) => a.time - b.time);
-    const track = hostCtx?.state?.track || {};
+    const track = sessionTrack || hostCtx?.state?.track || {};
+    const title = String(opts.title ?? track.title ?? '').trim();
+    const artist = String(opts.artist ?? track.artist ?? '').trim();
+    const author = String(opts.author ?? '').trim();
+    const scId = String(opts.scId ?? track.scTrackId ?? '').trim();
+    const scUrl = String(opts.scUrl ?? track.trackUrl ?? '').split('?')[0].split('#')[0].trim();
+    const dur = Number(opts.duration ?? track.duration ?? 0);
+
     const header = [];
-    if (track.title) header.push(`[ti:${track.title}]`);
-    if (track.artist) header.push(`[ar:${track.artist}]`);
-    header.push('[by:SoundLyrics Creator]');
+    if (title) header.push(`[ti:${title}]`);
+    if (artist) header.push(`[ar:${artist}]`);
+    if (Number.isFinite(dur) && dur > 0) {
+      const total = Math.round(dur);
+      const mins = Math.floor(total / 60);
+      const secs = total % 60;
+      header.push(`[length:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}]`);
+    }
+    header.push(`[by:${author || 'SoundLyrics Creator'}]`);
+    if (scId && /^\d{4,16}$/.test(scId)) header.push(`[sc_id:${scId}]`);
+    if (scUrl && /^https:\/\/soundcloud\.com\//i.test(scUrl)) header.push(`[sc_url:${scUrl}]`);
+    if (Number.isFinite(dur) && dur > 0) header.push(`[sc_duration:${Number(dur.toFixed(2))}]`);
 
     const body = timed.map((e) => {
       const tag = `[${formatLrcTimestamp(e.time)}]`;
       return e.type === 'pause' || !e.text.trim() ? tag : `${tag}${e.text.trim()}`;
     });
-    return [...header, ...body].join('\n');
+    return [...header, '', ...body].join('\n');
   }
 
   function buildPlainText() {
@@ -154,6 +211,7 @@
         display: flex;
       }
       .sl-creator-card {
+        position: relative;
         width: min(1060px, 100%);
         height: min(740px, 100%);
         display: flex;
@@ -560,10 +618,115 @@
         display: flex;
         gap: 8px;
         align-items: center;
+        flex-wrap: wrap;
+      }
+      .sl-creator-publish-sheet {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(10, 9, 15, 0.78);
+        backdrop-filter: blur(8px);
+      }
+      .sl-creator-publish-sheet.is-open {
+        display: flex;
+      }
+      .sl-creator-publish-card {
+        width: min(540px, 100%);
+        max-height: 100%;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        padding: 18px 20px;
+        border-radius: 20px;
+        background: var(--md-sys-color-surface-container-high, #25232c);
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(255,255,255,0.14));
+        box-shadow: 0 20px 52px rgba(0, 0, 0, 0.55);
+      }
+      .sl-creator-pub-row {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .sl-creator-pub-grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      .sl-creator-pub-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--md-sys-color-on-surface-variant, #cac4d0);
+      }
+      .sl-creator-pub-checks {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .sl-creator-pub-pill {
+        font-size: 11.5px;
+        padding: 4px 9px;
+        border-radius: 999px;
+        background: var(--md-sys-color-surface-container, #1c1b22);
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(255,255,255,0.12));
+      }
+      .sl-creator-pub-pill.is-ok {
+        border-color: rgba(130, 224, 170, 0.45);
+        color: #b7f5cf;
+      }
+      .sl-creator-pub-pill.is-warn {
+        border-color: rgba(255, 196, 112, 0.5);
+        color: #ffe0a8;
+      }
+      .sl-creator-pub-status {
+        display: none;
+        padding: 10px 12px;
+        border-radius: 12px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        background: var(--md-sys-color-surface-container, #1c1b22);
+        border: 1px solid var(--md-sys-color-outline-variant, rgba(255,255,255,0.14));
+      }
+      .sl-creator-pub-status.is-visible {
+        display: block;
+      }
+      .sl-creator-pub-status.is-ok {
+        border-color: rgba(130, 224, 170, 0.55);
+        background: rgba(34, 92, 60, 0.28);
+        color: #ccf7dc;
+      }
+      .sl-creator-pub-status.is-err {
+        border-color: rgba(242, 139, 130, 0.55);
+        background: rgba(120, 34, 34, 0.28);
+        color: #ffd6d3;
+      }
+      .sl-creator-pub-link {
+        color: var(--md-sys-color-primary, #d0bcff);
+        text-decoration: underline;
+        font-weight: 600;
+      }
+      .sl-creator-mismatch-banner {
+        display: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 18px;
+        background: rgba(168, 108, 20, 0.28);
+        border-bottom: 1px solid rgba(255, 196, 112, 0.45);
+        color: #ffe2ad;
+        font-size: 12.5px;
+      }
+      .sl-creator-mismatch-banner.is-visible {
+        display: flex;
       }
       @media (max-width: 820px) {
         .sl-creator-source-grid,
-        .sl-creator-live-grid {
+        .sl-creator-live-grid,
+        .sl-creator-pub-grid2 {
           grid-template-columns: 1fr;
           overflow-y: auto;
         }
@@ -599,6 +762,11 @@
             <button type="button" class="sl-creator-tab" data-tab="manual">3. Ручная разметка</button>
           </div>
           <button type="button" class="sl-creator-close" id="slc-close-btn" title="Закрыть">✕</button>
+        </div>
+
+        <div class="sl-creator-mismatch-banner" id="slc-mismatch-banner">
+          <span id="slc-mismatch-text">В плеере переключился трек. Редактор привязан к предыдущему треку.</span>
+          <button type="button" class="sl-creator-btn is-tonal" id="slc-mismatch-reset-btn">Переключить редактор на новый трек</button>
         </div>
 
         <div class="sl-creator-body">
@@ -712,7 +880,70 @@
           <div class="sl-creator-stats" id="slc-stats">Размечено: 0 из 0 строк</div>
           <div class="sl-creator-footer-actions">
             <button type="button" class="sl-creator-btn" id="slc-download-lrc-btn">Скачать .lrc</button>
-            <button type="button" class="sl-creator-btn is-primary" id="slc-apply-save-btn">Сохранить и применить к треку</button>
+            <button type="button" class="sl-creator-btn is-tonal" id="slc-open-publish-btn" title="Отправить текст в общую базу SoundLyrics через GitHub Pull Request">Опубликовать в базу (PR)</button>
+            <button type="button" class="sl-creator-btn is-primary" id="slc-apply-save-btn">Сохранить локально</button>
+          </div>
+        </div>
+
+        <div class="sl-creator-publish-sheet" id="slc-publish-sheet" role="dialog" aria-modal="true" aria-label="Публикация в Community DB">
+          <div class="sl-creator-publish-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div>
+                <div style="font-size:15px;font-weight:700;">Опубликовать в Community DB (GitHub PR)</div>
+                <div style="font-size:11.5px;opacity:0.75;">После проверки текст появится у всех пользователей SoundLyrics</div>
+              </div>
+              <button type="button" class="sl-creator-close" id="slc-pub-close-btn" title="Закрыть">✕</button>
+            </div>
+
+            <div class="sl-creator-pub-checks" id="slc-pub-checks"></div>
+
+            <div class="sl-creator-pub-grid2">
+              <div class="sl-creator-pub-row">
+                <label class="sl-creator-pub-label" for="slc-pub-artist">Исполнитель ([ar:])</label>
+                <input type="text" class="sl-creator-input" id="slc-pub-artist" placeholder="Исполнитель" />
+              </div>
+              <div class="sl-creator-pub-row">
+                <label class="sl-creator-pub-label" for="slc-pub-title">Название трека ([ti:])</label>
+                <input type="text" class="sl-creator-input" id="slc-pub-title" placeholder="Название трека" />
+              </div>
+            </div>
+
+            <div class="sl-creator-pub-grid2">
+              <div class="sl-creator-pub-row">
+                <label class="sl-creator-pub-label" for="slc-pub-author">Ваш ник ([by:], необязательно)</label>
+                <input type="text" class="sl-creator-input" id="slc-pub-author" maxlength="32" placeholder="Anonymous" />
+              </div>
+              <div class="sl-creator-pub-row">
+                <label class="sl-creator-pub-label" for="slc-pub-note">Комментарий к PR (необязательно)</label>
+                <input type="text" class="sl-creator-input" id="slc-pub-note" maxlength="200" placeholder="Например: поправил тайминги припева" />
+              </div>
+            </div>
+
+            <div class="sl-creator-pub-row" id="slc-pub-worker-wrap">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <label class="sl-creator-pub-label" for="slc-pub-worker-url">URL шлюза Cloudflare Worker (*.workers.dev)</label>
+                <span style="font-size:11px;opacity:0.65;">сохраняется локально</span>
+              </div>
+              <input type="url" class="sl-creator-input" id="slc-pub-worker-url" placeholder="https://soundlyrics-db-gateway.your-name.workers.dev" />
+            </div>
+
+            <div class="sl-creator-pub-row" id="slc-pub-turnstile-wrap" style="display:none;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <span class="sl-creator-pub-label" id="slc-pub-turnstile-label">Проверка Cloudflare Turnstile</span>
+                <button type="button" class="sl-creator-mini-btn" id="slc-pub-turnstile-reload-btn" title="Перезагрузить капчу">↻ Обновить</button>
+              </div>
+              <iframe id="slc-pub-turnstile-frame" title="Cloudflare Turnstile" style="width:100%;height:74px;border:none;border-radius:12px;background:rgba(0,0,0,0.2);"></iframe>
+            </div>
+
+            <div class="sl-creator-pub-status" id="slc-pub-status"></div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;">
+              <button type="button" class="sl-creator-mini-btn" id="slc-pub-toggle-worker-btn">⚙ URL шлюза</button>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="sl-creator-btn" id="slc-pub-cancel-btn">Отмена</button>
+                <button type="button" class="sl-creator-btn is-primary" id="slc-pub-submit-btn">Отправить Pull Request</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -752,9 +983,26 @@
     isInPause = false;
   }
 
+  function buildSourceTextareaFromEntries() {
+    if (!entries.length) return '';
+    return entries
+      .map((e) => {
+        if (e.time !== null && Number.isFinite(e.time)) {
+          const ts = `[${formatLrcTimestamp(e.time)}]`;
+          return e.type === 'pause' || !e.text.trim() ? ts : `${ts}${e.text.trim()}`;
+        }
+        return e.type === 'lyric' ? e.text.trim() : '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+
   function switchTab(tab) {
     if (activeTab === 'source' && tab !== 'source') {
       syncEntriesFromSourceTextarea();
+    } else if (activeTab === 'manual' && manualSubMode === 'raw' && tab !== 'manual') {
+      const raw = q('slc-manual-raw-textarea')?.value || '';
+      entries = parseTextToEntries(raw);
     }
     activeTab = tab;
     overlayEl.querySelectorAll('.sl-creator-tab').forEach((b) => {
@@ -763,12 +1011,67 @@
     ['source', 'live', 'manual'].forEach((t) => {
       q(`slc-pane-${t}`)?.classList.toggle('is-active', t === tab);
     });
-    if (tab === 'live') {
+    if (tab === 'source') {
+      const ta = q('slc-source-textarea');
+      if (ta && entries.length > 0) {
+        ta.value = buildSourceTextareaFromEntries();
+      }
+    } else if (tab === 'live') {
       renderLiveList();
       updateLivePlayerUI();
     } else if (tab === 'manual') {
       renderManualView();
     }
+    renderStats();
+  }
+
+  function resetEditorForTrack(ctx) {
+    hostCtx = ctx;
+    loadedTrackKey = getTrackIdentityKey(ctx);
+    sessionTrack = snapshotTrack(ctx);
+    entries = [];
+    undoStack = [];
+    searchResults = [];
+    searching = false;
+    isInPause = false;
+    publishOpen = false;
+    manualSubMode = 'table';
+    q('slc-publish-sheet')?.classList.remove('is-open');
+    q('slc-mismatch-banner')?.classList.remove('is-visible');
+
+    const t = ctx?.state?.track || {};
+    const searchInput = q('slc-search-input');
+    if (searchInput) {
+      searchInput.value = [t.artist, t.title].filter(Boolean).join(' ').trim();
+    }
+
+    const rawTa = q('slc-manual-raw-textarea');
+    if (rawTa) rawTa.value = '';
+
+    const ta = q('slc-source-textarea');
+    if (ta) {
+      const lyr = ctx?.state?.lyrics;
+      if (lyr?.status === 'loaded' && lyr?.meta?.syncedLyrics) {
+        ta.value = lyr.meta.syncedLyrics;
+      } else if (lyr?.status === 'loaded' && lyr?.plainText) {
+        ta.value = lyr.plainText;
+      } else {
+        ta.value = '';
+      }
+      syncEntriesFromSourceTextarea();
+    }
+
+    activeTab = 'source';
+    overlayEl.querySelectorAll('.sl-creator-tab').forEach((b) => {
+      b.classList.toggle('is-active', b.dataset.tab === 'source');
+    });
+    ['source', 'live', 'manual'].forEach((pane) => {
+      q(`slc-pane-${pane}`)?.classList.toggle('is-active', pane === 'source');
+    });
+
+    renderSearchResults();
+    renderLiveList(false);
+    renderManualView();
     renderStats();
   }
 
@@ -823,7 +1126,7 @@
     renderSearchResults();
 
     const merged = [];
-    let pending = 2;
+    let pending = 3;
     const finish = () => {
       pending--;
       if (pending > 0) return;
@@ -840,13 +1143,22 @@
       renderSearchResults();
     };
 
-    chrome.runtime.sendMessage({ type: 'SEARCH_LYRICS_MANUAL', payload: { query: qStr } }, (res) => {
+    const t = hostCtx?.state?.track || {};
+    const ctx = { artist: t.artist || '', title: t.title || '', duration: t.duration || 0 };
+
+    chrome.runtime.sendMessage({ type: 'COMMUNITY_SEARCH', query: qStr, context: ctx }, (res) => {
       if (!chrome.runtime.lastError && res?.ok && Array.isArray(res.results)) {
         merged.push(...res.results);
       }
       finish();
     });
-    chrome.runtime.sendMessage({ type: 'SEARCH_LIRIQQ_MANUAL', payload: { query: qStr } }, (res) => {
+    chrome.runtime.sendMessage({ type: 'LRCLIB_SEARCH', query: qStr, context: ctx }, (res) => {
+      if (!chrome.runtime.lastError && res?.ok && Array.isArray(res.results)) {
+        merged.push(...res.results);
+      }
+      finish();
+    });
+    chrome.runtime.sendMessage({ type: 'LIRIQO_SEARCH', query: qStr, context: ctx }, (res) => {
       if (!chrome.runtime.lastError && res?.ok && Array.isArray(res.results)) {
         merged.push(...res.results);
       }
@@ -856,6 +1168,10 @@
 
   function assignTimestampToEntry(entryIdx) {
     if (entryIdx < 0 || entryIdx >= entries.length) return;
+    if (hasTrackChangedMidSession()) {
+      hostCtx?.showLyricsToast('В плеере играет уже другой трек — верните исходный или переключите редактор.');
+      return;
+    }
     pushUndo();
     const now = Math.max(0, getCurrentTimeSec());
     entries[entryIdx].time = now;
@@ -865,6 +1181,10 @@
   }
 
   function insertPauseAtCurrentTime() {
+    if (hasTrackChangedMidSession()) {
+      hostCtx?.showLyricsToast('В плеере играет уже другой трек — верните исходный или переключите редактор.');
+      return;
+    }
     pushUndo();
     const now = Math.max(0, getCurrentTimeSec());
     const nextIdx = findNextUntimedLyricIndex();
@@ -1096,7 +1416,8 @@
     const dur = t.duration || 0;
 
     const sub = q('slc-track-sub');
-    if (sub) sub.textContent = t.title ? `${t.artist || 'SoundCloud'} — ${t.title}` : 'Нет активного трека';
+    const displayTrack = sessionTrack || t;
+    if (sub) sub.textContent = displayTrack.title ? `${displayTrack.artist || 'SoundCloud'} — ${displayTrack.title}` : 'Нет активного трека';
 
     const art = q('slc-art');
     if (art && t.artwork && art.dataset.src !== t.artwork) {
@@ -1125,6 +1446,20 @@
     if (playBtn) {
       playBtn.textContent = t.isPlaying ? '⏸ Пауза' : '▶ Играть';
     }
+
+    const mismatchBanner = q('slc-mismatch-banner');
+    if (mismatchBanner) {
+      const changed = hasTrackChangedMidSession();
+      mismatchBanner.classList.toggle('is-visible', changed);
+      if (changed) {
+        const mt = q('slc-mismatch-text');
+        const origLabel = sessionTrack?.title ? `${sessionTrack.artist || 'SoundCloud'} — ${sessionTrack.title}` : 'предыдущему треку';
+        const curLabel = t.title ? `${t.artist || 'SoundCloud'} — ${t.title}` : 'новый трек';
+        if (mt) {
+          mt.textContent = `В плеере переключился трек на «${curLabel}». Редактор сохранит и отправит PR строго для «${origLabel}» (не затронув новый трек).`;
+        }
+      }
+    }
   }
 
   function startRaf() {
@@ -1149,6 +1484,13 @@
       if (e.target === overlayEl) close();
     });
     q('slc-close-btn')?.addEventListener('click', close);
+    q('slc-mismatch-reset-btn')?.addEventListener('click', () => {
+      if (hostCtx) {
+        resetEditorForTrack(hostCtx);
+        updateLivePlayerUI();
+        hostCtx.showLyricsToast('Редактор переключён на текущий трек');
+      }
+    });
 
     overlayEl.querySelectorAll('.sl-creator-tab').forEach((btn) => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -1299,10 +1641,297 @@
         hostCtx?.showLyricsToast('Сначала проставьте хотя бы один тайминг');
         return;
       }
-      const t = hostCtx?.state?.track || {};
+      const t = sessionTrack || hostCtx?.state?.track || {};
       const name = hostCtx.sanitizeFilename(`${t.artist || ''} - ${t.title || 'lyrics'}`.replace(/^\s*-\s*/, ''));
       hostCtx.downloadBlobFile(`${name}.lrc`, new Blob([lrc], { type: 'text/plain;charset=utf-8' }));
       hostCtx.showLyricsToast('Файл .lrc скачан');
+    });
+
+    function setPublishStatus(kind, html) {
+      const box = q('slc-pub-status');
+      if (!box) return;
+      if (!html) {
+        box.className = 'sl-creator-pub-status';
+        box.innerHTML = '';
+        return;
+      }
+      box.className = `sl-creator-pub-status is-visible ${kind === 'ok' ? 'is-ok' : kind === 'err' ? 'is-err' : ''}`;
+      box.innerHTML = html;
+    }
+
+    function renderPublishChecks() {
+      const wrap = q('slc-pub-checks');
+      if (!wrap) return;
+      const s = getStats();
+      const t = sessionTrack || hostCtx?.state?.track || {};
+      const linesOk = s.timed >= 3;
+      const idOk = Boolean(t.scTrackId || t.trackUrl);
+      const durOk = Number(t.duration) > 5;
+      wrap.innerHTML = `
+        <span class="sl-creator-pub-pill ${linesOk ? 'is-ok' : 'is-warn'}">${linesOk ? '✓' : '!'} Строк с таймингом: ${s.timed} (мин. 3)</span>
+        <span class="sl-creator-pub-pill ${idOk ? 'is-ok' : 'is-warn'}">${t.scTrackId ? `✓ sc_id: ${hostCtx.escapeHtml(t.scTrackId)}` : (t.trackUrl ? '✓ По URL SoundCloud' : '! Нет ID/URL трека')}</span>
+        <span class="sl-creator-pub-pill ${durOk ? 'is-ok' : 'is-warn'}">${durOk ? `✓ Длительность: ${hostCtx.formatTime(t.duration)}` : '! Длительность неизвестна'}</span>
+      `;
+    }
+
+    function setTurnstileLabel(text, ok = false) {
+      const lbl = q('slc-pub-turnstile-label');
+      if (!lbl) return;
+      lbl.textContent = text;
+      lbl.style.color = ok ? '#b7f5cf' : '';
+    }
+
+    function mountTurnstileFrame(workerBase) {
+      const wrap = q('slc-pub-turnstile-wrap');
+      const frame = q('slc-pub-turnstile-frame');
+      turnstileToken = '';
+      if (!wrap || !frame) return;
+      if (!turnstileEnabled || !workerBase) {
+        wrap.style.display = 'none';
+        frame.src = 'about:blank';
+        turnstileExpectedOrigin = '';
+        return;
+      }
+      try {
+        const cleanBase = workerBase.replace(/\/+$/, '');
+        turnstileExpectedOrigin = new URL(cleanBase).origin;
+        wrap.style.display = 'flex';
+        setTurnstileLabel('Проверка Cloudflare Turnstile...', false);
+        frame.src = `${cleanBase}/v1/turnstile?t=${Date.now()}`;
+      } catch {
+        wrap.style.display = 'none';
+        turnstileExpectedOrigin = '';
+      }
+    }
+
+    function resetTurnstileFrame() {
+      turnstileToken = '';
+      if (!turnstileEnabled) return;
+      const frame = q('slc-pub-turnstile-frame');
+      setTurnstileLabel('Проверка Cloudflare Turnstile...', false);
+      if (frame?.contentWindow && turnstileExpectedOrigin) {
+        try {
+          frame.contentWindow.postMessage({ type: 'SL_TURNSTILE_RESET' }, turnstileExpectedOrigin);
+        } catch {
+          mountTurnstileFrame(communityWorkerUrl);
+        }
+      }
+    }
+
+    window.addEventListener('message', (ev) => {
+      if (!publishOpen || !turnstileEnabled) return;
+      if (!ev || !ev.data || ev.data.type !== 'SL_TURNSTILE_EVENT') return;
+      if (turnstileExpectedOrigin && ev.origin !== turnstileExpectedOrigin) return;
+      if (ev.data.status === 'token' && ev.data.token) {
+        turnstileToken = String(ev.data.token);
+        setTurnstileLabel('✓ Проверка Cloudflare пройдена', true);
+      } else if (ev.data.status === 'expired') {
+        turnstileToken = '';
+        setTurnstileLabel('Срок капчи истёк — пройдите ещё раз', false);
+      } else if (ev.data.status === 'error') {
+        turnstileToken = '';
+        setTurnstileLabel('Ошибка загрузки Turnstile — нажмите «Обновить»', false);
+      }
+    });
+
+    q('slc-pub-turnstile-reload-btn')?.addEventListener('click', () => {
+      const workerBase = String(q('slc-pub-worker-url')?.value || communityWorkerUrl || '').trim();
+      mountTurnstileFrame(workerBase);
+    });
+
+    function closePublishSheet() {
+      publishOpen = false;
+      turnstileToken = '';
+      q('slc-publish-sheet')?.classList.remove('is-open');
+      const frame = q('slc-pub-turnstile-frame');
+      if (frame) frame.src = 'about:blank';
+    }
+
+    function openPublishSheet() {
+      if (activeTab === 'source') syncEntriesFromSourceTextarea();
+      if (activeTab === 'manual' && manualSubMode === 'raw') {
+        const raw = q('slc-manual-raw-textarea')?.value || '';
+        entries = parseTextToEntries(raw);
+      }
+      const s = getStats();
+      if (s.timed < 3) {
+        hostCtx?.showLyricsToast('Для публикации в базу нужно минимум 3 размеченных строки');
+        return;
+      }
+
+      const t = sessionTrack || snapshotTrack(hostCtx);
+      const artistInput = q('slc-pub-artist');
+      const titleInput = q('slc-pub-title');
+      const authorInput = q('slc-pub-author');
+      const noteInput = q('slc-pub-note');
+      const workerInput = q('slc-pub-worker-url');
+      const workerWrap = q('slc-pub-worker-wrap');
+
+      if (artistInput) artistInput.value = t.publisherArtist || t.artist || '';
+      if (titleInput) titleInput.value = t.title || '';
+      if (noteInput) noteInput.value = '';
+      setPublishStatus('', '');
+      renderPublishChecks();
+
+      publishOpen = true;
+      q('slc-publish-sheet')?.classList.add('is-open');
+
+      chrome.storage?.local?.get?.(['scLyricsCreatorAuthor'], (res) => {
+        if (res?.scLyricsCreatorAuthor) {
+          communityAuthorNick = String(res.scLyricsCreatorAuthor);
+          if (authorInput && !authorInput.value) authorInput.value = communityAuthorNick;
+        }
+      });
+
+      chrome.runtime.sendMessage({ type: 'COMMUNITY_GET_CONFIG' }, (cfg) => {
+        if (!chrome.runtime.lastError && cfg?.ok) {
+          communityWorkerUrl = cfg.workerBase || '';
+          turnstileEnabled = Boolean(cfg.turnstileEnabled);
+          if (workerInput) workerInput.value = communityWorkerUrl;
+          if (workerWrap) workerWrap.style.display = communityWorkerUrl ? 'none' : 'flex';
+          mountTurnstileFrame(communityWorkerUrl);
+        } else if (workerWrap) {
+          turnstileEnabled = false;
+          workerWrap.style.display = 'flex';
+          mountTurnstileFrame('');
+        }
+      });
+    }
+
+    q('slc-open-publish-btn')?.addEventListener('click', openPublishSheet);
+    q('slc-pub-close-btn')?.addEventListener('click', closePublishSheet);
+    q('slc-pub-cancel-btn')?.addEventListener('click', closePublishSheet);
+    q('slc-publish-sheet')?.addEventListener('click', (e) => {
+      if (e.target === q('slc-publish-sheet') && !publishBusy) closePublishSheet();
+    });
+    q('slc-pub-toggle-worker-btn')?.addEventListener('click', () => {
+      const wrap = q('slc-pub-worker-wrap');
+      if (!wrap) return;
+      wrap.style.display = wrap.style.display === 'none' ? 'flex' : 'none';
+    });
+
+    q('slc-pub-submit-btn')?.addEventListener('click', () => {
+      if (publishBusy) return;
+      const artist = String(q('slc-pub-artist')?.value || '').trim();
+      const title = String(q('slc-pub-title')?.value || '').trim();
+      const author = String(q('slc-pub-author')?.value || '').trim();
+      const note = String(q('slc-pub-note')?.value || '').trim();
+      const workerBase = String(q('slc-pub-worker-url')?.value || communityWorkerUrl || '').trim();
+
+      if (!artist || !title) {
+        setPublishStatus('err', 'Укажите исполнителя и название трека.');
+        return;
+      }
+      if (!workerBase) {
+        const wrap = q('slc-pub-worker-wrap');
+        if (wrap) wrap.style.display = 'flex';
+        setPublishStatus('err', 'Укажите URL вашего Cloudflare Worker (<code>https://...workers.dev</code>).');
+        return;
+      }
+
+      if (author) {
+        communityAuthorNick = author;
+        chrome.storage?.local?.set?.({ scLyricsCreatorAuthor: author });
+      }
+      if (workerBase !== communityWorkerUrl) {
+        communityWorkerUrl = workerBase;
+        chrome.runtime.sendMessage({ type: 'COMMUNITY_SAVE_CONFIG', payload: { workerBase } });
+      }
+
+      if (turnstileEnabled && !turnstileToken) {
+        setPublishStatus('err', 'Пройдите проверку Cloudflare Turnstile выше перед отправкой.');
+        return;
+      }
+
+      const targetTrack = sessionTrack ? { ...sessionTrack } : snapshotTrack(hostCtx);
+      const lrc = buildLrcString({
+        title,
+        artist,
+        author,
+        scId: targetTrack.scTrackId,
+        scUrl: targetTrack.trackUrl,
+        duration: targetTrack.duration
+      });
+      const plain = buildPlainText();
+
+      publishBusy = true;
+      const submitBtn = q('slc-pub-submit-btn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Отправка PR...';
+      }
+      setPublishStatus(
+        'info',
+        turnstileEnabled
+          ? 'Проверяем капчу Cloudflare Turnstile и создаём Pull Request на GitHub...'
+          : 'Выполняем анти-спам проверку (PoW) и создаём Pull Request на GitHub...'
+      );
+
+      chrome.runtime.sendMessage(
+        {
+          type: 'COMMUNITY_SUBMIT_LYRICS',
+          payload: {
+            lrc,
+            author,
+            note,
+            workerBase,
+            turnstileToken,
+            track: {
+              title,
+              artist,
+              scId: targetTrack.scTrackId || '',
+              scUrl: targetTrack.trackUrl || '',
+              duration: targetTrack.duration || 0,
+              uploader: targetTrack.uploader || targetTrack.artist || ''
+            }
+          }
+        },
+        (res) => {
+          publishBusy = false;
+          if (turnstileEnabled) resetTurnstileFrame();
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Отправить Pull Request';
+          }
+          if (chrome.runtime.lastError) {
+            setPublishStatus('err', `Ошибка связи с расширением: ${hostCtx.escapeHtml(chrome.runtime.lastError.message)}`);
+            return;
+          }
+          if (!res || !res.ok) {
+            const prLink = res?.prUrl
+              ? ` <a class="sl-creator-pub-link" href="${hostCtx.escapeHtml(res.prUrl)}" target="_blank" rel="noopener noreferrer">Открыть существующий PR ↗</a>`
+              : '';
+            setPublishStatus('err', `${hostCtx.escapeHtml(res?.error || 'Не удалось опубликовать текст')}${prLink}`);
+            return;
+          }
+
+          const record = {
+            id: targetTrack.scTrackId ? `community:sc:${targetTrack.scTrackId}` : `creator_${Date.now()}`,
+            trackName: title,
+            artistName: artist,
+            duration: targetTrack.duration || 0,
+            syncedLyrics: lrc,
+            plainLyrics: plain,
+            source: 'creator',
+            sourceLabel: author ? `SoundLyrics DB · ${author}` : 'Lyrics Creator',
+            author,
+            exactScMatch: true,
+            forcePlain: false
+          };
+          hostCtx.saveChosenRecordForTrack(record, targetTrack.storageTrackId);
+          if (getTrackIdentityKey(hostCtx) === targetTrack.trackKey) {
+            hostCtx.applyLyricsRecord(record, { userSelected: true });
+          }
+
+          const actionWord = res.isUpdate ? 'обновление текста' : 'новый текст';
+          setPublishStatus(
+            'ok',
+            `✓ Pull Request #${res.prNumber} (${actionWord}) успешно открыт и сохранён локально!<br>` +
+              `<a class="sl-creator-pub-link" href="${hostCtx.escapeHtml(res.prUrl)}" target="_blank" rel="noopener noreferrer">Открыть Pull Request #${res.prNumber} на GitHub ↗</a>`
+          );
+          hostCtx.showLyricsToast(`PR #${res.prNumber} отправлен на проверку!`);
+        }
+      );
     });
 
     q('slc-apply-save-btn')?.addEventListener('click', () => {
@@ -1316,23 +1945,34 @@
         hostCtx?.showLyricsToast('Сначала проставьте тайминги хотя бы для одной строки');
         return;
       }
-      const lrc = buildLrcString();
+      const targetTrack = sessionTrack ? { ...sessionTrack } : snapshotTrack(hostCtx);
+      const lrc = buildLrcString({
+        title: targetTrack.title,
+        artist: targetTrack.artist,
+        scId: targetTrack.scTrackId,
+        scUrl: targetTrack.trackUrl,
+        duration: targetTrack.duration
+      });
       const plain = buildPlainText();
-      const t = hostCtx?.state?.track || {};
       const record = {
         id: `creator_${Date.now()}`,
-        trackName: t.title || 'Custom Track',
-        artistName: t.artist || 'SoundCloud',
-        duration: t.duration || 0,
+        trackName: targetTrack.title || 'Custom Track',
+        artistName: targetTrack.artist || 'SoundCloud',
+        duration: targetTrack.duration || 0,
         syncedLyrics: lrc,
         plainLyrics: plain,
         source: 'creator',
         sourceLabel: 'Lyrics Creator',
+        exactScMatch: true,
         forcePlain: false
       };
-      hostCtx.saveChosenRecordForTrack(record);
-      hostCtx.applyLyricsRecord(record, { userSelected: true });
-      hostCtx.showLyricsToast('Тайминги сохранены и применены к треку!');
+      hostCtx.saveChosenRecordForTrack(record, targetTrack.storageTrackId);
+      if (getTrackIdentityKey(hostCtx) === targetTrack.trackKey) {
+        hostCtx.applyLyricsRecord(record, { userSelected: true });
+        hostCtx.showLyricsToast('Тайминги сохранены и применены к треку!');
+      } else {
+        hostCtx.showLyricsToast(`Тайминги сохранены для «${targetTrack.title || 'исходного трека'}»`);
+      }
       close();
     });
   }
@@ -1343,30 +1983,37 @@
     isModalOpen = true;
     overlayEl.classList.add('is-open');
 
-    const t = ctx.state?.track || {};
-    const searchInput = q('slc-search-input');
-    if (searchInput && !searchInput.value.trim()) {
-      searchInput.value = [t.artist, t.title].filter(Boolean).join(' ').trim();
-    }
+    const currentKey = getTrackIdentityKey(ctx);
+    if (currentKey !== loadedTrackKey) {
+      resetEditorForTrack(ctx);
+    } else {
 
-    const ta = q('slc-source-textarea');
-    if (ta && !ta.value.trim()) {
-      if (ctx.state?.lyrics?.meta?.syncedLyrics) {
-        ta.value = ctx.state.lyrics.meta.syncedLyrics;
-      } else if (ctx.state?.lyrics?.plainText) {
-        ta.value = ctx.state.lyrics.plainText;
+      sessionTrack = snapshotTrack(ctx);
+      const ta = q('slc-source-textarea');
+      if (ta && !ta.value.trim() && entries.length === 0) {
+        const lyr = ctx.state?.lyrics;
+        if (lyr?.status === 'loaded' && lyr?.meta?.syncedLyrics) {
+          ta.value = lyr.meta.syncedLyrics;
+          syncEntriesFromSourceTextarea();
+        } else if (lyr?.status === 'loaded' && lyr?.plainText) {
+          ta.value = lyr.plainText;
+          syncEntriesFromSourceTextarea();
+        }
       }
-      syncEntriesFromSourceTextarea();
+      renderSearchResults();
+      if (activeTab === 'live') renderLiveList(false);
+      if (activeTab === 'manual') renderManualView();
+      renderStats();
     }
 
-    renderSearchResults();
-    renderStats();
     updateLivePlayerUI();
     startRaf();
   }
 
   function close() {
     isModalOpen = false;
+    publishOpen = false;
+    q('slc-publish-sheet')?.classList.remove('is-open');
     stopRaf();
     if (overlayEl) overlayEl.classList.remove('is-open');
     if (hostCtx?.dialog) {
@@ -1376,7 +2023,7 @@
   }
 
   function handleHotkey(detail) {
-    if (!isModalOpen || activeTab !== 'live') return false;
+    if (!isModalOpen || publishOpen || activeTab !== 'live') return false;
     if (!detail) return false;
     if (detail.action === 'toggle-play') {
       const idx = findNextUntimedLyricIndex();
@@ -1394,7 +2041,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (!isModalOpen || activeTab !== 'live') return;
+    if (!isModalOpen || publishOpen || activeTab !== 'live') return;
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
     const target = path[0] || e.target;
     const tag = target?.tagName?.toUpperCase() || '';

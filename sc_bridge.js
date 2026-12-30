@@ -381,7 +381,15 @@
         const getAttr = (k) => (typeof curSound.get === 'function' ? curSound.get(k) : curSound[k]);
         const posMs = typeof curSound.currentTime === 'function' ? curSound.currentTime() : null;
         const durMs = typeof curSound.duration === 'function' ? curSound.duration() : getAttr('duration');
+        const userObj = getAttr('user') || {};
+        const pubMeta = getAttr('publisher_metadata') || {};
+        const rawId = curSound.id ?? getAttr('id') ?? null;
         activeMeta = {
+          id: rawId != null ? String(rawId) : null,
+          title: String(getAttr('title') || '').trim(),
+          permalinkUrl: String(getAttr('permalink_url') || ''),
+          publisherArtist: String(pubMeta.artist || ''),
+          username: String(userObj.username || ''),
           currentTimeSec: Number.isFinite(posMs) ? posMs / 1000 : null,
           durationSec: Number.isFinite(durMs) ? durMs / 1000 : null,
           isPlaying: typeof curSound.isPlaying === 'function' ? curSound.isPlaying() : null

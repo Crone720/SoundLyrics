@@ -1,4 +1,4 @@
-importScripts('sync_engine.js', 'lyrics_search.js', 'translation_service.js');
+importScripts('sync_engine.js', 'lyrics_search.js', 'translation_service.js', 'community_db.js', 'word_annotation_service.js');
 
 const LRCLIB_BASE = 'https://lrclib.net/api';
 const LIRIQO_BASE = 'https://api.liriqo-alfarrizi.my.id/v1';
@@ -223,19 +223,86 @@ function buildLiriQoTrackParams(meta) {
   return q ? { Q: q, fast: 1 } : null;
 }
 
-async function findLyrics({ artist, title, duration, trackUrl, enableLiriQo = true }) {
-  const cacheKey = `${artist || ''}::${title || ''}::${Math.round(duration || 0)}::lq=${enableLiriQo ? 1 : 0}`;
+async function findLyrics({ artist, title, duration, trackUrl, scTrackId = '', enableLiriQo = true }) {
+  const cleanScId = String(scTrackId || '').trim();
+  const cacheKey = `${cleanScId}::${artist || ''}::${title || ''}::${Math.round(duration || 0)}::lq=${enableLiriQo ? 1 : 0}`;
   if (lyricsCache.has(cacheKey)) {
     return { ok: true, ...lyricsCache.get(cacheKey), cached: true };
   }
 
-  const res = await executeMultiStageSearch({
+  let resolvedScId = cleanScId;
+  let resolvedSound = null;
+  if (!resolvedScId && trackUrl && trackUrl.includes('soundcloud.com')) {
+    try {
+      resolvedSound = await resolveCurrentSoundCloudTrack({ trackUrl, artist, title, duration });
+      if (resolvedSound?.id) resolvedScId = String(resolvedSound.id);
+    } catch {
+    }
+  }
+
+  if (self.SoundLyricsCommunityDB) {
+    try {
+      const exactCommunity = await self.SoundLyricsCommunityDB.lookupExact({
+        scTrackId: resolvedScId,
+        trackUrl
+      });
+      if (exactCommunity) {
+        const pubHint = resolvedSound?.publisher_metadata?.artist || '';
+        const meta = self.SoundLyricsSearch.parseTrackMetadata(artist, title, pubHint);
+        const payload = {
+          record: exactCommunity,
+          allCandidates: [exactCommunity],
+          alternatives: [],
+          meta,
+          identity: { verified: true, reason: 'community-exact-sc-id' },
+          scPublisherArtist: pubHint
+        };
+        setBoundedCache(lyricsCache, cacheKey, payload);
+        return { ok: true, ...payload, cached: false };
+      }
+    } catch {
+    }
+  }
+
+  const initialMeta = self.SoundLyricsSearch.parseTrackMetadata(
     artist,
     title,
-    duration,
-    trackUrl,
-    collectAllForAlternatives: false
-  });
+    resolvedSound?.publisher_metadata?.artist || ''
+  );
+
+  const [res, communityFuzzy] = await Promise.all([
+    executeMultiStageSearch({
+      artist,
+      title,
+      duration,
+      trackUrl,
+      publisherArtist: resolvedSound?.publisher_metadata?.artist || '',
+      collectAllForAlternatives: false
+    }),
+    self.SoundLyricsCommunityDB
+      ? self.SoundLyricsCommunityDB.searchFuzzy({ meta: initialMeta, duration, limit: 3 }).catch(() => [])
+      : Promise.resolve([])
+  ]);
+
+  if (Array.isArray(communityFuzzy) && communityFuzzy.length > 0) {
+    res.rawPool = self.SoundLyricsSearch.deduplicateCandidates([...res.rawPool, ...communityFuzzy]);
+    res.ranked = self.SoundLyricsSearch.rankCandidates(
+      res.rawPool,
+      res.meta,
+      duration,
+      self.SoundLyricsSyncEngine
+    );
+    if (res.ranked.length > 0) {
+      res.identity = self.SoundLyricsSearch.verifyStrictTrackIdentity({
+        record: res.ranked[0].record,
+        meta: res.meta,
+        rankedList: res.ranked,
+        scTrack: { duration },
+        allCandidates: res.rawPool,
+        syncEngine: self.SoundLyricsSyncEngine
+      });
+    }
+  }
 
   const hasVerifiedKaraoke = Boolean(
     res.identity?.verified &&
@@ -305,7 +372,7 @@ async function findAlternativeLyrics({
   const meta = self.SoundLyricsSearch.parseTrackMetadata(artist, title, pubHint);
   const lqParams = enableLiriQo ? buildLiriQoTrackParams(meta, duration) : null;
 
-  const [lrclibSettled, liriqoSettled] = await Promise.allSettled([
+  const [lrclibSettled, liriqoSettled, communitySettled] = await Promise.allSettled([
     executeMultiStageSearch({
       artist,
       title,
@@ -314,13 +381,19 @@ async function findAlternativeLyrics({
       publisherArtist: pubHint,
       collectAllForAlternatives: true
     }),
-    lqParams ? fetchLiriQoTracks(lqParams) : Promise.resolve({ tracks: [] })
+    lqParams ? fetchLiriQoTracks(lqParams) : Promise.resolve({ tracks: [] }),
+    self.SoundLyricsCommunityDB
+      ? self.SoundLyricsCommunityDB.searchFuzzy({ meta, duration, limit: 4 })
+      : Promise.resolve([])
   ]);
 
   const lrclibPool = lrclibSettled.status === 'fulfilled' ? lrclibSettled.value.rawPool : [];
   const liriqoPool = liriqoSettled.status === 'fulfilled' ? liriqoSettled.value.tracks || [] : [];
+  const communityPool = communitySettled.status === 'fulfilled' && Array.isArray(communitySettled.value)
+    ? communitySettled.value
+    : [];
 
-  const combinedPool = self.SoundLyricsSearch.deduplicateCandidates([...lrclibPool, ...liriqoPool]);
+  const combinedPool = self.SoundLyricsSearch.deduplicateCandidates([...communityPool, ...lrclibPool, ...liriqoPool]);
   const ranked = self.SoundLyricsSearch.rankCandidates(
     combinedPool,
     meta,
@@ -402,6 +475,57 @@ async function manualLiriQoSearch(query, { artist = '', title = '', duration = 0
     }
   }
   return { ok: true, results: unique.slice(0, 20) };
+}
+
+async function manualCommunitySearch(query, { artist = '', title = '', duration = 0 } = {}) {
+  if (!self.SoundLyricsCommunityDB) return { ok: true, results: [] };
+  const q = String(query || '').trim();
+  if (!q) return { ok: true, results: [] };
+  const results = await self.SoundLyricsCommunityDB.searchFuzzy({
+    query: q,
+    meta: null,
+    duration,
+    limit: 10,
+    forceManifestRefresh: true
+  });
+  return { ok: true, results: Array.isArray(results) ? results : [] };
+}
+
+async function handleCommunitySubmitLyrics(payload = {}) {
+  if (!self.SoundLyricsCommunityDB) {
+    return { ok: false, error: 'Модуль Community DB недоступен' };
+  }
+  const track = { ...(payload.track || {}) };
+  if (!track.scId && !track.scTrackId && (track.scUrl || track.trackUrl || track.title)) {
+    try {
+      const sound = await resolveCurrentSoundCloudTrack({
+        trackUrl: track.scUrl || track.trackUrl || '',
+        artist: track.artist || '',
+        title: track.title || '',
+        duration: Number(track.duration) || 0
+      });
+      if (sound?.id) {
+        track.scId = String(sound.id);
+        if (!track.scUrl && sound.permalink_url) track.scUrl = sound.permalink_url;
+        if (!track.uploader && sound.user?.username) track.uploader = sound.user.username;
+        if ((!track.duration || track.duration <= 0) && sound.duration) {
+          track.duration = sound.duration / 1000;
+        }
+      }
+    } catch {
+    }
+  }
+  const clientVersion = chrome.runtime.getManifest?.()?.version || '1.1.0';
+  const res = await self.SoundLyricsCommunityDB.submitLyricsToPr({
+    lrc: payload.lrc || '',
+    track,
+    author: payload.author || '',
+    note: payload.note || '',
+    workerBase: payload.workerBase || '',
+    turnstileToken: payload.turnstileToken || '',
+    clientVersion
+  });
+  return res;
 }
 
 async function getSoundCloudClientId() {
@@ -985,6 +1109,45 @@ const translationService = new self.SoundLyricsTranslationService.TranslationSer
   storageAdapter: translationStorageAdapter
 });
 
+const WORD_ANNOT_CACHE_KEY = 'scLyricsWordAnnotCache';
+const WORD_ANNOT_CACHE_MAX_ITEMS = 400;
+let wordAnnotStorageWriteQueue = Promise.resolve();
+
+const wordAnnotStorageAdapter = {
+  async get(key) {
+    try {
+      const res = await chrome.storage.local.get([WORD_ANNOT_CACHE_KEY]);
+      const map = res && res[WORD_ANNOT_CACHE_KEY];
+      return (map && map[key]) || null;
+    } catch {
+      return null;
+    }
+  },
+  set(key, value) {
+    wordAnnotStorageWriteQueue = wordAnnotStorageWriteQueue.then(async () => {
+      try {
+        const res = await chrome.storage.local.get([WORD_ANNOT_CACHE_KEY]);
+        const map = (res && res[WORD_ANNOT_CACHE_KEY]) || {};
+        map[key] = value;
+        const entries = Object.entries(map);
+        if (entries.length > WORD_ANNOT_CACHE_MAX_ITEMS) {
+          entries.sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0));
+          const pruned = Object.fromEntries(entries.slice(0, WORD_ANNOT_CACHE_MAX_ITEMS));
+          await chrome.storage.local.set({ [WORD_ANNOT_CACHE_KEY]: pruned });
+        } else {
+          await chrome.storage.local.set({ [WORD_ANNOT_CACHE_KEY]: map });
+        }
+      } catch {
+      }
+    });
+    return wordAnnotStorageWriteQueue;
+  }
+};
+
+const wordAnnotationService = new self.SoundLyricsWordAnnotationService.WordAnnotationService({
+  storageAdapter: wordAnnotStorageAdapter
+});
+
 const UPDATE_CACHE_KEY = 'scLyricsUpdateCache';
 const UPDATE_CACHE_TTL_MS = 30 * 60 * 1000;
 const RELEASES_PAGE_URL = 'https://github.com/Crone720/SoundLyrics/releases';
@@ -1003,6 +1166,41 @@ let discordUser = '';
 let discordError = '';
 let discordCurrentClientId = '';
 let discordPendingConnect = null;
+let lastDiscordPostedState = null;
+
+function buildDiscordActivityDedupeKey(activity) {
+  if (!activity || typeof activity !== 'object') return '';
+  const assets = activity.assets || {};
+  const buttons = Array.isArray(activity.buttons)
+    ? activity.buttons.map((b) => `${b?.label || ''}=${b?.url || ''}`).join('|')
+    : '';
+  const normLargeText = String(assets.large_text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  return JSON.stringify([
+    activity.type || 0,
+    activity.details || '',
+    activity.state || '',
+    assets.large_image || '',
+    normLargeText,
+    assets.small_image || '',
+    assets.small_text || '',
+    buttons,
+    Boolean(activity.timestamps)
+  ]);
+}
+
+function isSameDiscordActivity(prevState, nextActivity) {
+  if (!prevState || !nextActivity) return false;
+  const nextKey = buildDiscordActivityDedupeKey(nextActivity);
+  if (prevState.key !== nextKey) return false;
+  const prevTs = prevState.timestamps;
+  const nextTs = nextActivity.timestamps;
+  if (!prevTs && !nextTs) return true;
+  if (!prevTs || !nextTs) return false;
+  return (
+    Math.abs((prevTs.start || 0) - (nextTs.start || 0)) <= 2 &&
+    Math.abs((prevTs.end || 0) - (nextTs.end || 0)) <= 2
+  );
+}
 
 function getDiscordStatus() {
   return {
@@ -1046,6 +1244,7 @@ function closeDiscordPort(errorMsg = '') {
   }
   discordConnected = false;
   discordUser = '';
+  lastDiscordPostedState = null;
   if (errorMsg) discordError = errorMsg;
   resolvePendingDiscord(getDiscordStatus());
   broadcastDiscordStatus();
@@ -1064,6 +1263,7 @@ function ensureDiscordNativePort() {
       if (msg.type === 'STATUS') {
         discordConnected = Boolean(msg.connected);
         discordUser = msg.user || '';
+        if (!discordConnected) lastDiscordPostedState = null;
         discordError = msg.connected ? '' : (msg.error || 'Не удалось подключиться к Discord');
         resolvePendingDiscord(getDiscordStatus());
         broadcastDiscordStatus();
@@ -1074,6 +1274,7 @@ function ensureDiscordNativePort() {
       discordPort = null;
       discordConnected = false;
       discordUser = '';
+      lastDiscordPostedState = null;
       discordError = lastErr
         ? 'Не удалось подключиться к Discord (проверьте discord_rpc/install.bat)'
         : 'Соединение с Discord закрыто';
@@ -1175,7 +1376,7 @@ function buildDiscordActivity(payload = {}) {
     large_image: /^https?:\/\//i.test(artwork) ? artwork : DEFAULT_SOUNDCLOUD_ICON_URL
   };
   if (payload.showLyricLine && payload.lyricLine) {
-    assets.large_text = String(payload.lyricLine).trim().slice(0, 128);
+    assets.large_text = String(payload.lyricLine).replace(/\s+/g, ' ').trim().slice(0, 128);
   }
   if (payload.playlist && payload.playlist.title) {
     assets.small_image = DEFAULT_VINYL_ICON_URL;
@@ -1190,12 +1391,12 @@ function buildDiscordActivity(payload = {}) {
   };
 
   if (payload.showTimestamps !== false && track.isPlaying && Number(track.duration) > 0 && Number.isFinite(track.currentTime)) {
-    const nowSec = Math.floor(Date.now() / 1000);
-    const curSec = Math.max(0, Math.floor(track.currentTime));
-    const durSec = Math.max(curSec, Math.floor(track.duration));
+    const curSec = Math.max(0, Number(track.currentTime) || 0);
+    const durSec = Math.max(curSec, Number(track.duration) || 0);
+    const startTs = Math.round(Date.now() / 1000 - curSec);
     activity.timestamps = {
-      start: nowSec - curSec,
-      end: nowSec + (durSec - curSec)
+      start: startTs,
+      end: Math.round(startTs + durSec)
     };
   }
 
@@ -1226,16 +1427,26 @@ function buildDiscordActivity(payload = {}) {
 
 async function updateDiscordActivity(payload = {}) {
   const cleanId = String(payload.clientId || discordCurrentClientId || DEFAULT_DISCORD_CLIENT_ID).trim();
+  let justConnected = false;
   if (!discordConnected || !discordPort || (cleanId && cleanId !== discordCurrentClientId)) {
     const status = await connectDiscordRpc({ clientId: cleanId, force: false });
     if (!status.connected) return status;
+    justConnected = true;
+  }
+  const activity = buildDiscordActivity(payload);
+  if (!justConnected && isSameDiscordActivity(lastDiscordPostedState, activity)) {
+    return getDiscordStatus();
   }
   try {
     discordPort.postMessage({
       type: 'SET_ACTIVITY',
       clientId: discordCurrentClientId,
-      activity: buildDiscordActivity(payload)
+      activity
     });
+    lastDiscordPostedState = {
+      key: buildDiscordActivityDedupeKey(activity),
+      timestamps: activity.timestamps ? { ...activity.timestamps } : null
+    };
     return getDiscordStatus();
   } catch {
     closeDiscordPort('Не удалось подключиться к Discord');
@@ -1497,6 +1708,10 @@ async function syncAdblockFromStorage() {
 
 chrome.runtime.onInstalled.addListener(() => {
   syncAdblockFromStorage();
+  if (self.SoundLyricsCommunityDB) {
+    self.SoundLyricsCommunityDB.clearMemoryCaches();
+  }
+  chrome.storage.local.remove(['scLyricsCommunityManifestCache', 'scLyricsCommunityCatalogCache']).catch(() => {});
 });
 
 chrome.runtime.onStartup.addListener(() => {
@@ -1624,6 +1839,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === 'WORD_ANNOTATE_LOOKUP') {
+    wordAnnotationService
+      .lookupWord(message.payload || {})
+      .then(sendResponse)
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err?.message || 'Не удалось получить словарную статью'
+        })
+      );
+    return true;
+  }
+
   if (message.type === 'LRCLIB_FIND') {
     findLyrics(message.payload || {})
       .then(sendResponse)
@@ -1649,6 +1877,64 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     manualLiriQoSearch(message.query || '', message.context || {})
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, error: err.message || 'LiriQo search error' }));
+    return true;
+  }
+
+  if (message.type === 'COMMUNITY_SEARCH') {
+    manualCommunitySearch(message.query || '', message.context || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Community DB search error' }));
+    return true;
+  }
+
+  if (message.type === 'COMMUNITY_SUBMIT_LYRICS') {
+    handleCommunitySubmitLyrics(message.payload || {})
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Ошибка публикации PR' }));
+    return true;
+  }
+
+  if (message.type === 'COMMUNITY_GET_CONFIG') {
+    (async () => {
+      const endpoints = await self.SoundLyricsCommunityDB.getEffectiveEndpoints();
+      const [manifestState, workerHealth] = await Promise.all([
+        self.SoundLyricsCommunityDB.loadManifest({ force: false }).catch(() => null),
+        self.SoundLyricsCommunityDB.fetchWorkerHealth(endpoints.workerBase).catch(() => ({ ok: false, turnstileEnabled: false }))
+      ]);
+      return {
+        ok: true,
+        ...endpoints,
+        totalTracks: manifestState?.manifest?.totalTracks ?? 0,
+        indexVersion: manifestState?.manifest?.version || '',
+        searchMode: manifestState?.manifest?.searchMode || '',
+        turnstileEnabled: Boolean(workerHealth?.turnstileEnabled)
+      };
+    })()
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Config error' }));
+    return true;
+  }
+
+  if (message.type === 'COMMUNITY_SAVE_CONFIG') {
+    self.SoundLyricsCommunityDB.saveEndpoints(message.payload || {})
+      .then((endpoints) => {
+        lyricsCache.clear();
+        sendResponse({ ok: true, ...endpoints });
+      })
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Config save error' }));
+    return true;
+  }
+
+  if (message.type === 'COMMUNITY_REFRESH_INDEX') {
+    self.SoundLyricsCommunityDB.clearMemoryCaches();
+    lyricsCache.clear();
+    self.SoundLyricsCommunityDB.loadManifest({ force: true })
+      .then((st) => sendResponse({
+        ok: Boolean(st?.manifest),
+        totalTracks: st?.manifest?.totalTracks ?? 0,
+        version: st?.manifest?.version || ''
+      }))
+      .catch((err) => sendResponse({ ok: false, error: err.message || 'Refresh error' }));
     return true;
   }
 

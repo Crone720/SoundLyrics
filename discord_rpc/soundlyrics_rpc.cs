@@ -36,7 +36,7 @@ namespace SoundLyricsRpc {
     private static string _lastConnectError = "";
 
     private const string HostName = "com.crone720.soundlyrics_rpc";
-    private const string RpcVersion = "1.1.0";
+    private const string RpcVersion = "1.1.1";
     private const string ReleasesApiUrl = "https://api.github.com/repos/Crone720/SoundLyrics/releases/latest";
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -279,11 +279,13 @@ namespace SoundLyricsRpc {
       try {
         string currentExe = Process.GetCurrentProcess().MainModule.FileName;
         string sourceExe = currentExe;
+        string manualExtId = "";
         if (args != null) {
           for (int i = 0; i < args.Length - 1; i++) {
             if (args[i] == "--install-from" && !string.IsNullOrEmpty(args[i + 1]) && File.Exists(args[i + 1])) {
               sourceExe = args[i + 1];
-              break;
+            } else if (args[i] == "--ext-id" && !string.IsNullOrEmpty(args[i + 1])) {
+              manualExtId = args[i + 1].Trim();
             }
           }
         }
@@ -294,9 +296,13 @@ namespace SoundLyricsRpc {
 
         if (!IsRunningAsAdmin()) {
           try {
+            string elevArgs = "--install-from \"" + sourceExe + "\"";
+            if (!string.IsNullOrEmpty(manualExtId)) {
+              elevArgs += " --ext-id \"" + manualExtId + "\"";
+            }
             Process.Start(new ProcessStartInfo {
               FileName = currentExe,
-              Arguments = "--install-from \"" + currentExe + "\"",
+              Arguments = elevArgs,
               Verb = "runas",
               UseShellExecute = true
             });
@@ -317,9 +323,18 @@ namespace SoundLyricsRpc {
         Directory.CreateDirectory(installDir);
         GrantFolderAccessToCurrentUser(installDir);
         StopOtherRpcProcesses();
+        Thread.Sleep(250);
 
         if (!string.Equals(Path.GetFullPath(sourceExe), Path.GetFullPath(targetExe), StringComparison.OrdinalIgnoreCase)) {
-          File.Copy(sourceExe, targetExe, true);
+          for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+              File.Copy(sourceExe, targetExe, true);
+              break;
+            } catch {
+              if (attempt == 3) throw;
+              Thread.Sleep(350);
+            }
+          }
         }
 
         using (RegistryKey runKey = Registry.CurrentUser.CreateSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run")) {
@@ -329,6 +344,9 @@ namespace SoundLyricsRpc {
         }
 
         List<string> ids = FindSoundLyricsExtensionIds();
+        if (!string.IsNullOrEmpty(manualExtId) && !ids.Contains(manualExtId)) {
+          ids.Add(manualExtId);
+        }
         List<string> mergedOrigins = MergeAndWriteNativeManifest(manifestPath, targetExe, ids);
 
         if (mergedOrigins.Count > 0) {
@@ -612,9 +630,13 @@ namespace SoundLyricsRpc {
     [STAThread]
     private static void Main(string[] args) {
       bool isStartup = false;
+      bool forceInstall = false;
+      bool isNativeHost = false;
       if (args != null) {
         foreach (string a in args) {
           if (a == "--startup") isStartup = true;
+          else if (a == "--install" || a == "--install-from") forceInstall = true;
+          else if (a != null && a.StartsWith("chrome-extension://", StringComparison.OrdinalIgnoreCase)) isNativeHost = true;
         }
       }
       if (isStartup) {
@@ -627,7 +649,7 @@ namespace SoundLyricsRpc {
         }
         return;
       }
-      if (!Console.IsInputRedirected) {
+      if (forceInstall || !isNativeHost) {
         InstallSelfFromExe(args);
         return;
       }
