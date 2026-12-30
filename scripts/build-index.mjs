@@ -1,9 +1,3 @@
-#!/usr/bin/env node
-/**
- * SoundLyrics Community DB — Static Index & GitHub Pages Builder (Node.js >= 20, zero dependencies)
- * Scans tracks/**\/*.lrc and builds _site/v1/ (manifest, Bloom filters, direct .lrc files, by-url shards, compact/sharded search).
- */
-
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -175,7 +169,6 @@ export function shardHex(key) {
 
 export function buildBloomFilter(keys) {
   const n = Math.max(1, keys.length);
-  // ~15 bits per key -> <0.1% false positive rate, rounded up to multiple of 8, min 1024 bits (128 bytes)
   const rawBits = Math.max(1024, Math.ceil(n * 15 / 8) * 8);
   const k = 7;
   const bytes = new Uint8Array(rawBits / 8);
@@ -279,7 +272,6 @@ export function buildStaticSite({
     });
   }
 
-  // Write by-url shards
   for (const [shard, map] of urlShards.entries()) {
     writeJson(path.join(v1Dir, 'by-url', `${shard}.json`), map);
   }
@@ -293,7 +285,6 @@ export function buildStaticSite({
       tracks: catalog
     });
   } else {
-    // Build 256 sharded inverted token buckets
     const buckets = new Map();
     for (const track of catalog) {
       const tokens = extractSearchTokens(`${track.a} ${track.t} ${track.u.replace(/[/_-]+/g, ' ')}`);
@@ -341,7 +332,6 @@ export function buildStaticSite({
 
   writeJson(path.join(v1Dir, 'manifest.json'), manifest);
 
-  // Simple static landing page for GitHub Pages root
   const html = `<!doctype html>
 <html lang="ru">
 <head>
