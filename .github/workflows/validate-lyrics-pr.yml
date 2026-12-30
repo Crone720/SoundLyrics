@@ -1,0 +1,95 @@
+name: Validate Community Lyrics PR
+
+on:
+  pull_request:
+    branches:
+      - lyrics-db
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Collect changed files
+        id: changed
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          BAD_FILES=""
+          LRC_FILES=""
+          while IFS= read -r f; do
+            [ -z "$f" ] && continue
+            if [[ "$f" == tracks/*.lrc || "$f" == tracks/*/*.lrc || "$f" == tracks/*/*/*.lrc ]]; then
+              LRC_FILES="$LRC_FILES $f"
+            else
+              BAD_FILES="$BAD_FILES $f"
+            fi
+          done <<< "$CHANGED"
+
+          echo "lrc_files=$LRC_FILES" >> "$GITHUB_OUTPUT"
+          echo "bad_files=$BAD_FILES" >> "$GITHUB_OUTPUT"
+
+      - name: Enforce allowed paths
+        if: steps.changed.outputs.bad_files != ''
+        run: |
+          echo "::error::В PR с текстами разрешено изменять только файлы внутри tracks/**/*.lrc. Найдены посторонние файлы: ${{ steps.changed.outputs.bad_files }}"
+          exit 1
+
+      - name: Validate changed .lrc files
+        id: validate
+        continue-on-error: true
+        run: |
+          node scripts/validate.mjs --report validation_report.md ${{ steps.changed.outputs.lrc_files }}
+
+      - name: Comment PR with validation report
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.existsSync('validation_report.md')
+              ? fs.readFileSync('validation_report.md', 'utf8')
+              : 'Отчёт валидации не сформирован.';
+            const marker = '<!-- soundlyrics-lrc-validation -->';
+            const fullBody = `${marker}\n${body}`;
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body: fullBody
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body: fullBody
+              });
+            }
+
+      - name: Fail if validation failed
+        if: steps.validate.outcome == 'failure'
+        run: exit 1
